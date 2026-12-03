@@ -1,12 +1,28 @@
-/* Pond Routing — Steps 1–4 (tc → inflow → outflow → volume) */
+/* Pond Routing — Steps 1–5 (tc → inflow → outflow → volume → grading) */
 
 const STORAGE_KEY_1 = 'msma-pond-step1';
 const STORAGE_KEY_2 = 'msma-pond-step2';
 const STORAGE_KEY_3 = 'msma-pond-step3';
 const STORAGE_KEY_4 = 'msma-pond-step4';
+const STORAGE_KEY_5 = 'msma-pond-step5';
 
 /** POST 100-yr duration multipliers used in Step 4 volume table (workbook) */
 const VOL_MULTS = [1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5];
+
+/** Aiza grading plan water-surface areas (from linked CAD/grading sheet) */
+const EXAMPLE_GRADING = {
+  baseElev: '31',
+  shape: 'Irregular graded basin (Aiza)',
+  stages: [
+    { stage: '0', area: '8625' },
+    { stage: '0.5', area: '8880.3' },
+    { stage: '1', area: '10039.5' },
+    { stage: '1.5', area: '10156.8' },
+    { stage: '2', area: '11378.1' },
+    { stage: '2.5', area: '11543.7' },
+    { stage: '3', area: '12816.06' }
+  ]
+};
 
 /** Workbook Table 2.11-style guidance → recommended pond area % of catchment */
 const TABLE_211 = {
@@ -98,7 +114,7 @@ function durationLabel(mult) {
 
 function goToStep(step) {
   currentStep = step;
-  for (const s of [1, 2, 3, 4]) {
+  for (const s of [1, 2, 3, 4, 5]) {
     const panel = document.getElementById(`panelStep${s}`);
     const tab = document.getElementById(`tabStep${s}`);
     if (panel) {
@@ -120,9 +136,12 @@ function goToStep(step) {
   } else if (step === 3) {
     sub.innerHTML = 'Step 3 — Outflow limits &amp; pond area percentage';
     recalcStep3();
-  } else {
+  } else if (step === 4) {
     sub.innerHTML = 'Step 4 — Preliminary estimate of pond volume';
     recalcStep4();
+  } else {
+    sub.innerHTML = 'Step 5 — Pond grading plan (shape &amp; stage areas)';
+    recalcStep5();
   }
   history.replaceState(null, '', `#step${step}`);
 }
@@ -949,6 +968,210 @@ function loadSavedStep4() {
   } catch (_) { /* ignore */ }
 }
 
+/* ── Step 5 ───────────────────────────────────────────────── */
+
+function getStep4RequiredVolume() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY_4);
+    if (raw) {
+      const data = JSON.parse(raw);
+      if (Number.isFinite(data.requiredVolumeM3)) return data.requiredVolumeM3;
+    }
+  } catch (_) { /* ignore */ }
+  // Live fallback: recompute Step 4 quietly
+  const peaks = getStep2Peaks();
+  if (!peaks) return null;
+  const qAllowEl = document.getElementById('qAllow4');
+  const qAllow = num(qAllowEl) || peaks.qPre20;
+  const rows = buildVolumeRows(peaks.tcState.governingPostTcMin, peaks.rows.post, qAllow);
+  let best = null;
+  for (const r of rows) {
+    if (Number.isFinite(r.V) && (!best || r.V > best.V)) best = r;
+  }
+  return best ? best.V : null;
+}
+
+function stageStoragePreview(rows) {
+  // Workbook Step 6: S0=0; Si = (Aprev+Ai)/2 * Δh + Sprev
+  const out = [];
+  let S = 0;
+  for (let i = 0; i < rows.length; i++) {
+    const stage = parseFloat(rows[i].stage);
+    const area = parseFloat(rows[i].area);
+    let dS = 0;
+    if (i === 0 || !Number.isFinite(stage) || !Number.isFinite(area)) {
+      S = 0;
+      dS = 0;
+    } else {
+      const prevStage = parseFloat(rows[i - 1].stage);
+      const prevArea = parseFloat(rows[i - 1].area);
+      const dh = stage - prevStage;
+      if (Number.isFinite(prevArea) && Number.isFinite(dh) && dh > 0) {
+        dS = (prevArea + area) / 2 * dh;
+        S += dS;
+      } else {
+        dS = NaN;
+      }
+    }
+    out.push({ ...rows[i], stage, area, dS, S: i === 0 ? 0 : S });
+  }
+  return out;
+}
+
+function readGradeRows() {
+  return [...document.querySelectorAll('#tableGrade tbody tr')].map((tr) => {
+    const stageEl = tr.querySelector('[data-f="stage"]');
+    const areaEl = tr.querySelector('[data-f="area"]');
+    return {
+      stage: stageEl ? stageEl.value.trim() : '',
+      area: areaEl ? areaEl.value.trim() : ''
+    };
+  });
+}
+
+function buildGradeRow(tbody, data) {
+  const tr = document.createElement('tr');
+  const mkIn = (name, val) => {
+    const td = document.createElement('td');
+    const input = document.createElement('input');
+    input.dataset.f = name;
+    input.type = 'text';
+    input.inputMode = 'decimal';
+    input.autocomplete = 'off';
+    input.value = val == null ? '' : String(val);
+    input.addEventListener('input', () => recalcStep5());
+    td.appendChild(input);
+    return td;
+  };
+  tr.appendChild(mkIn('stage', data.stage));
+
+  const elevTd = document.createElement('td');
+  const elev = document.createElement('span');
+  elev.dataset.f = 'elev';
+  elev.className = 'pond-out';
+  elev.textContent = '—';
+  elevTd.appendChild(elev);
+  tr.appendChild(elevTd);
+
+  tr.appendChild(mkIn('area', data.area));
+
+  for (const name of ['dS', 'S']) {
+    const td = document.createElement('td');
+    const span = document.createElement('span');
+    span.dataset.f = name;
+    span.className = 'pond-out';
+    span.textContent = '—';
+    td.appendChild(span);
+    tr.appendChild(td);
+  }
+
+  const delTd = document.createElement('td');
+  const del = document.createElement('button');
+  del.type = 'button';
+  del.className = 'btn-icon';
+  del.title = 'Remove stage';
+  del.textContent = '×';
+  del.addEventListener('click', () => {
+    tr.remove();
+    recalcStep5();
+  });
+  delTd.appendChild(del);
+  tr.appendChild(delTd);
+  tbody.appendChild(tr);
+}
+
+function fillGradeTable(stages) {
+  const tbody = document.querySelector('#tableGrade tbody');
+  tbody.innerHTML = '';
+  (stages?.length ? stages : [{ stage: '0', area: '' }]).forEach((r) => buildGradeRow(tbody, r));
+}
+
+function recalcStep5() {
+  const msg = document.getElementById('msg5');
+  const baseElev = num(document.getElementById('baseElev5'));
+  const rows = stageStoragePreview(readGradeRows());
+  const trs = document.querySelectorAll('#tableGrade tbody tr');
+
+  trs.forEach((tr, i) => {
+    const r = rows[i];
+    const elev = Number.isFinite(baseElev) && Number.isFinite(r.stage) ? baseElev + r.stage : NaN;
+    tr.querySelector('[data-f="elev"]').textContent = fmt(elev, 2);
+    tr.querySelector('[data-f="dS"]').textContent = i === 0 ? '0' : fmt(r.dS, 1);
+    tr.querySelector('[data-f="S"]').textContent = fmt(r.S, 1);
+  });
+
+  const last = rows.length ? rows[rows.length - 1] : null;
+  const topS = last && Number.isFinite(last.S) ? last.S : NaN;
+  document.getElementById('s5Base').textContent = Number.isFinite(baseElev) ? `${fmt(baseElev, 2)} m` : '—';
+  document.getElementById('s5TopStage').textContent =
+    last && Number.isFinite(last.stage) ? `${fmt(last.stage, 2)} m` : '—';
+  document.getElementById('s5TopArea').textContent =
+    last && Number.isFinite(last.area) ? `${fmt(last.area, 1)} m²` : '—';
+  document.getElementById('s5Storage').textContent =
+    Number.isFinite(topS) ? `${fmt(topS, 0)} m³` : '—';
+
+  const planM2 = num(document.getElementById('pondAreaM2'));
+  document.getElementById('s5PlanArea').textContent =
+    Number.isFinite(planM2) ? `${fmt(planM2, 0)} m²` : '—';
+
+  const reqV = getStep4RequiredVolume();
+  document.getElementById('s5ReqVol').textContent =
+    Number.isFinite(reqV) ? `${fmt(reqV, 0)} m³` : 'Run Step 4 first';
+
+  const checkEl = document.getElementById('s5CapCheck');
+  if (!Number.isFinite(topS) || !Number.isFinite(reqV)) {
+    setStatusEl(checkEl, 'Need areas + Step 4 volume', 'is-warn');
+  } else if (topS >= reqV) {
+    setStatusEl(checkEl, `OK — ${fmt(topS, 0)} ≥ ${fmt(reqV, 0)} m³`, 'is-ok');
+  } else {
+    setStatusEl(checkEl, `Short — ${fmt(topS, 0)} < ${fmt(reqV, 0)} m³`, 'is-bad');
+  }
+
+  msg.textContent = '';
+  return { baseElev, rows, topS, reqV, planM2 };
+}
+
+function saveStep5(announce = true) {
+  const result = recalcStep5();
+  const payload = {
+    savedAt: new Date().toISOString(),
+    baseElev: document.getElementById('baseElev5').value.trim(),
+    shape: document.getElementById('pondShape5').value.trim(),
+    stages: readGradeRows(),
+    topStorageM3: result?.topS ?? null,
+    requiredVolumeM3: result?.reqV ?? null
+  };
+  localStorage.setItem(STORAGE_KEY_5, JSON.stringify(payload));
+  if (announce) document.getElementById('msg5').textContent = 'Step 5 saved on this device.';
+  return payload;
+}
+
+function loadExample5() {
+  document.getElementById('baseElev5').value = EXAMPLE_GRADING.baseElev;
+  document.getElementById('pondShape5').value = EXAMPLE_GRADING.shape;
+  fillGradeTable(EXAMPLE_GRADING.stages);
+  recalcStep5();
+  document.getElementById('msg5').textContent = 'Loaded Aiza grading stage–area table (LSD 31 m).';
+}
+
+function loadSavedStep5() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY_5);
+    if (raw) {
+      const data = JSON.parse(raw);
+      if (data.baseElev != null) document.getElementById('baseElev5').value = String(data.baseElev);
+      if (data.shape != null) document.getElementById('pondShape5').value = String(data.shape);
+      if (data.stages?.length) {
+        fillGradeTable(data.stages);
+        return;
+      }
+    }
+  } catch (_) { /* ignore */ }
+  fillGradeTable(EXAMPLE_GRADING.stages);
+  document.getElementById('baseElev5').value = EXAMPLE_GRADING.baseElev;
+  document.getElementById('pondShape5').value = EXAMPLE_GRADING.shape;
+}
+
 /* ── wire up ──────────────────────────────────────────────── */
 
 document.getElementById('tabStep1').addEventListener('click', () => goToStep(1));
@@ -966,6 +1189,11 @@ document.getElementById('tabStep4').addEventListener('click', () => {
   saveStep2(false);
   goToStep(4);
 });
+document.getElementById('tabStep5').addEventListener('click', () => {
+  saveStep1(false);
+  saveStep2(false);
+  goToStep(5);
+});
 document.getElementById('btnNext2').addEventListener('click', () => {
   saveStep1(false);
   goToStep(2);
@@ -978,9 +1206,14 @@ document.getElementById('btnNext4').addEventListener('click', () => {
   saveStep3();
   goToStep(4);
 });
+document.getElementById('btnNext5').addEventListener('click', () => {
+  saveStep4(false);
+  goToStep(5);
+});
 document.getElementById('btnBack1').addEventListener('click', () => goToStep(1));
 document.getElementById('btnBack2').addEventListener('click', () => goToStep(2));
 document.getElementById('btnBack3').addEventListener('click', () => goToStep(3));
+document.getElementById('btnBack4').addEventListener('click', () => goToStep(4));
 document.getElementById('btnSave2').addEventListener('click', () => saveStep2(true));
 
 document.getElementById('btnExample').addEventListener('click', () => loadExample1(true));
@@ -998,10 +1231,21 @@ document.getElementById('addPost').addEventListener('click', () => {
 document.getElementById('btnExample2').addEventListener('click', loadExample2);
 document.getElementById('btnExample3').addEventListener('click', loadExample3);
 document.getElementById('btnExample4').addEventListener('click', loadExample4);
+document.getElementById('btnExample5').addEventListener('click', loadExample5);
+document.getElementById('btnAddStage5').addEventListener('click', () => {
+  const rows = readGradeRows();
+  const last = rows[rows.length - 1];
+  const nextStage = last && Number.isFinite(parseFloat(last.stage))
+    ? String(parseFloat(last.stage) + 0.5)
+    : '';
+  buildGradeRow(document.querySelector('#tableGrade tbody'), { stage: nextStage, area: '' });
+  recalcStep5();
+});
 document.getElementById('btnSyncArea3').addEventListener('click', syncAreaFromStep2);
 document.getElementById('btnSyncQ4').addEventListener('click', syncQallowFromStep3);
 document.getElementById('btnSave3').addEventListener('click', saveStep3);
 document.getElementById('btnSave4').addEventListener('click', () => saveStep4(true));
+document.getElementById('btnSave5').addEventListener('click', () => saveStep5(true));
 
 ['stationId', 'idfK', 'idfTheta', 'idfN', 'idfX', 'areaHa', 'cPreLo', 'cPreHi', 'cPostLo', 'cPostHi']
   .forEach((id) => {
@@ -1015,9 +1259,11 @@ document.getElementById('btnSave4').addEventListener('click', () => saveStep4(tr
 ['landUse', 'catchHa3', 'pondAreaM2', 'qAllow'].forEach((id) => {
   document.getElementById(id).addEventListener('input', () => {
     if (currentStep === 3) recalcStep3();
+    if (currentStep === 5) recalcStep5();
   });
   document.getElementById(id).addEventListener('change', () => {
     if (currentStep === 3) recalcStep3();
+    if (currentStep === 5) recalcStep5();
   });
 });
 
@@ -1025,13 +1271,21 @@ document.getElementById('qAllow4').addEventListener('input', () => {
   if (currentStep === 4) recalcStep4();
 });
 
+['baseElev5', 'pondShape5'].forEach((id) => {
+  document.getElementById(id).addEventListener('input', () => {
+    if (currentStep === 5) recalcStep5();
+  });
+});
+
 loadSavedStep1();
 loadSavedStep2();
 loadSavedStep3();
 loadSavedStep4();
+loadSavedStep5();
 
 const hash = location.hash.replace('#', '');
 if (hash === 'step2') goToStep(2);
 else if (hash === 'step3') goToStep(3);
 else if (hash === 'step4') goToStep(4);
+else if (hash === 'step5') goToStep(5);
 else goToStep(1);

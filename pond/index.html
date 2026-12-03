@@ -35,8 +35,12 @@
           <span class="tab-num">4</span>
           <span class="tab-label">Volume</span>
         </button>
+        <button class="tab-btn" type="button" id="tabStep5" data-step="5">
+          <span class="tab-num">5</span>
+          <span class="tab-label">Grading</span>
+        </button>
         <button class="tab-btn" type="button" disabled title="Coming later">
-          <span class="tab-num">5–8</span>
+          <span class="tab-num">6–8</span>
           <span class="tab-label">Route</span>
         </button>
       </div>
@@ -474,7 +478,90 @@
           <button type="button" class="btn-ghost" id="btnBack3">← Step 3</button>
           <div class="actions">
             <button type="button" class="btn-ghost" id="btnSave4">Save Step 4</button>
-            <button type="button" disabled title="Coming later">Next: Grading →</button>
+            <button type="button" id="btnNext5">Next: Grading →</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- ═══════════════ STEP 5 ═══════════════ -->
+      <div class="pond-panel" id="panelStep5" hidden>
+        <section class="card">
+          <h2 style="margin-bottom:4px;">Step 5 — Pond grading plan</h2>
+          <p class="step-intro">
+            Workbook Step 5 is “develop pond grading → obtain shape and area.”
+            Enter the plan base elevation (LSD) and water-surface areas at each stage.
+            These areas feed Step 6 stage–storage
+            (<code>ΔS = (A<sub>i−1</sub>+A<sub>i</sub>)/2 · Δh</code>).
+          </p>
+          <div class="pond-summary metrics" id="summary5">
+            <div><span class="k">Base elev. (LSD)</span><span id="s5Base">—</span></div>
+            <div><span class="k">Top stage</span><span id="s5TopStage">—</span></div>
+            <div><span class="k">Top area</span><span id="s5TopArea">—</span></div>
+            <div><span class="k">Storage @ top</span><span id="s5Storage">—</span></div>
+          </div>
+        </section>
+
+        <section class="card" style="margin-top:16px;">
+          <h3>Plan metadata</h3>
+          <div class="row three">
+            <div>
+              <label for="baseElev5">Base elevation / LSD (m)</label>
+              <input id="baseElev5" type="text" inputmode="decimal" value="31" autocomplete="off" />
+            </div>
+            <div>
+              <label for="pondShape5">Pond shape / notes</label>
+              <input id="pondShape5" type="text" value="Irregular graded basin (Aiza)" autocomplete="off" />
+            </div>
+            <div>
+              <label>Plan pond area (Step 3)</label>
+              <div class="pond-status" id="s5PlanArea">—</div>
+            </div>
+          </div>
+          <div class="row two" style="margin-top:12px;">
+            <div>
+              <label>Step 4 required volume</label>
+              <div class="pond-status" id="s5ReqVol">—</div>
+            </div>
+            <div>
+              <label>Capacity vs required</label>
+              <div class="pond-status" id="s5CapCheck">—</div>
+            </div>
+          </div>
+          <div class="actions pond-toolbar" style="margin-top:12px;">
+            <button type="button" id="btnExample5">Load Aiza grading areas</button>
+            <button type="button" class="btn-ghost" id="btnAddStage5">+ Stage</button>
+            <span id="msg5" class="hint"></span>
+          </div>
+        </section>
+
+        <section class="card" style="margin-top:16px;">
+          <div class="pond-section-head">
+            <h3>Stage → water-surface area</h3>
+            <span class="hint">Elevation = LSD + stage. Storage preview uses trapezoidal slices (Step 6 formula).</span>
+          </div>
+          <div class="tableWrap">
+            <table class="pond-table" id="tableGrade">
+              <thead>
+                <tr>
+                  <th>Stage (m)</th>
+                  <th>Elevation (m)</th>
+                  <th>Area (m²)</th>
+                  <th>ΔS (m³)</th>
+                  <th>Storage (m³)</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+          <p class="hint">Aiza external grading sheet areas: 8625 → 12816 m² over 0–3 m stage; top storage ≈ 31,359 m³ (&gt; ~22,477 m³ required).</p>
+        </section>
+
+        <div class="wizard-nav">
+          <button type="button" class="btn-ghost" id="btnBack4">← Step 4</button>
+          <div class="actions">
+            <button type="button" class="btn-ghost" id="btnSave5">Save Step 5</button>
+            <button type="button" disabled title="Coming later">Next: Stage–storage →</button>
           </div>
         </div>
       </div>
