@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Pond Routing · Step 1 — MSMA Tools</title>
+  <link rel="stylesheet" href="../style.css" />
+</head>
+
+<body>
+  <header class="container">
+    <p class="crumb"><a href="../index.html">MSMA Tools</a> / Pond Routing</p>
+    <h1>Pond Routing</h1>
+    <p class="sub">Step 1 — Pre &amp; post development time of concentration (t<sub>c</sub>)</p>
+  </header>
+
+  <main>
+    <div class="wizard-wrap pond-wrap">
+      <div class="tab-strip pond-steps" role="tablist" aria-label="Pond routing steps">
+        <button class="tab-btn active" type="button" aria-current="step">
+          <span class="tab-num">1</span>
+          <span class="tab-label">t<sub>c</sub></span>
+        </button>
+        <button class="tab-btn" type="button" disabled title="Coming next">
+          <span class="tab-num">2</span>
+          <span class="tab-label">Inflow</span>
+        </button>
+        <button class="tab-btn" type="button" disabled title="Coming later">
+          <span class="tab-num">3</span>
+          <span class="tab-label">Outflow</span>
+        </button>
+        <button class="tab-btn" type="button" disabled title="Coming later">
+          <span class="tab-num">4</span>
+          <span class="tab-label">Volume</span>
+        </button>
+        <button class="tab-btn" type="button" disabled title="Coming later">
+          <span class="tab-num">5–8</span>
+          <span class="tab-label">Route</span>
+        </button>
+      </div>
+
+      <section class="card">
+        <h2 style="margin-bottom:4px;">Step 1 — Catchment &amp; channel properties</h2>
+        <p class="step-intro">
+          Overland: <code>t<sub>o</sub> = 107 · n · L<sub>o</sub><sup>1/3</sup> / S<sub>o</sub><sup>1/5</sup></code>
+          (S<sub>o</sub> in %). Channel/stream:
+          <code>t<sub>d</sub> = n · L<sub>o</sub> / (60 · R<sup>2/3</sup> · S<sub>d</sub><sup>1/2</sup>)</code>.
+          Governing t<sub>c</sub> = max(t<sub>o</sub> + t<sub>d</sub>) across reaches.
+        </p>
+
+        <div class="pond-summary metrics" id="summary">
+          <div><span class="k">Governing t<sub>c</sub> PRE</span><span id="tcPre">—</span></div>
+          <div><span class="k">Governing t<sub>c</sub> POST</span><span id="tcPost">—</span></div>
+          <div><span class="k">Governing reach PRE</span><span id="reachPre">—</span></div>
+          <div><span class="k">Governing reach POST</span><span id="reachPost">—</span></div>
+        </div>
+
+        <div class="actions pond-toolbar">
+          <button type="button" id="btnExample">Load Aiza example</button>
+          <button type="button" class="btn-ghost" id="btnClear">Clear rows</button>
+          <span id="msg" class="hint"></span>
+        </div>
+      </section>
+
+      <section class="card" style="margin-top:16px;">
+        <div class="pond-section-head">
+          <h3>PRE-development — overland + natural stream</h3>
+          <button type="button" class="btn-ghost" id="addPre">+ Reach</button>
+        </div>
+        <div class="tableWrap">
+          <table class="pond-table" id="tablePre">
+            <thead>
+              <tr>
+                <th>Reach</th>
+                <th>L<sub>o</sub> (m)</th>
+                <th>n*</th>
+                <th>S<sub>o</sub> (%)</th>
+                <th>t<sub>o</sub> (min)</th>
+                <th>L (m)</th>
+                <th>n</th>
+                <th>S<sub>d</sub> (m/m)</th>
+                <th>R (m)</th>
+                <th>t<sub>d</sub> (min)</th>
+                <th>t<sub>c</sub> (min)</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="card" style="margin-top:16px;">
+        <div class="pond-section-head">
+          <h3>POST-development — overland + concrete channel</h3>
+          <button type="button" class="btn-ghost" id="addPost">+ Reach</button>
+        </div>
+        <div class="tableWrap">
+          <table class="pond-table" id="tablePost">
+            <thead>
+              <tr>
+                <th>Reach</th>
+                <th>L<sub>o</sub> (m)</th>
+                <th>n*</th>
+                <th>S<sub>o</sub> (%)</th>
+                <th>t<sub>o</sub> (min)</th>
+                <th>L (m)</th>
+                <th>n</th>
+                <th>S<sub>d</sub> (m/m)</th>
+                <th>R (m)</th>
+                <th>t<sub>d</sub> (min)</th>
+                <th>t<sub>c</sub> (min)</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </section>
+
+      <div class="wizard-nav">
+        <a class="btn-back" href="../index.html">← Hub</a>
+        <button type="button" id="btnSave" title="Saves for later steps">Save Step 1</button>
+      </div>
+    </div>
+  </main>
+
+  <script src="pond.js"></script>
+</body>
+
+</html>
