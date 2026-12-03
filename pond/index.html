@@ -47,7 +47,7 @@
           <span class="tab-num">7</span>
           <span class="tab-label">Outlet</span>
         </button>
-        <button class="tab-btn" type="button" disabled title="Coming later">
+        <button class="tab-btn" type="button" id="tabStep8" data-step="8">
           <span class="tab-num">8</span>
           <span class="tab-label">Route</span>
         </button>
@@ -736,7 +736,120 @@
           <button type="button" class="btn-ghost" id="btnBack6">← Step 6</button>
           <div class="actions">
             <button type="button" class="btn-ghost" id="btnSave7">Save Step 7</button>
-            <button type="button" disabled title="Coming later">Next: Route →</button>
+            <button type="button" id="btnNext8">Next: Route →</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- ═══════════════ STEP 8 ═══════════════ -->
+      <div class="pond-panel" id="panelStep8" hidden>
+        <section class="card">
+          <h2 style="margin-bottom:4px;">Step 8 — Route inflow through the pond</h2>
+          <p class="step-intro">
+            Storage-indication method (Δt = 1 min):
+            <code>(S₂/Δt + O₂/2) = (S₁/Δt + O₁/2) + Ī − O₁</code>,
+            then interpolate O and stage from the Step 7 rating curve.
+            Aiza trial uses ARI 5, Q<sub>i</sub> at 2.0 t<sub>c</sub>, triangle peaking at t<sub>c</sub>.
+          </p>
+          <div class="pond-summary metrics" id="summary8">
+            <div><span class="k">Q<sub>i</sub></span><span id="s8Qi">—</span></div>
+            <div><span class="k">Peak O</span><span id="s8Opeak">—</span></div>
+            <div><span class="k">Peak stage</span><span id="s8Hpeak">—</span></div>
+            <div><span class="k">vs Q<sub>allow</sub></span><span id="s8Check">—</span></div>
+          </div>
+        </section>
+
+        <section class="card" style="margin-top:16px;">
+          <h3>Design storm for routing</h3>
+          <div class="row four pond-idf-grid">
+            <div>
+              <label for="routeAri8">ARI (yr)</label>
+              <select id="routeAri8">
+                <option value="5" selected>5</option>
+                <option value="20">20</option>
+                <option value="50">50</option>
+                <option value="100">100</option>
+              </select>
+            </div>
+            <div>
+              <label for="routeMult8">Storm duration (for Q<sub>i</sub>)</label>
+              <select id="routeMult8">
+                <option value="1">tc</option>
+                <option value="1.5">1.5 tc</option>
+                <option value="2" selected>2.0 tc</option>
+                <option value="2.5">2.5 tc</option>
+                <option value="3">3.0 tc</option>
+              </select>
+            </div>
+            <div>
+              <label for="qi8">Q<sub>i</sub> (m³/s)</label>
+              <input id="qi8" type="text" inputmode="decimal" autocomplete="off" />
+            </div>
+            <div>
+              <label for="qAllow8">Q<sub>allow</sub> PRE same ARI (m³/s)</label>
+              <input id="qAllow8" type="text" inputmode="decimal" autocomplete="off" />
+            </div>
+            <div>
+              <label for="tcRoute8">t<sub>c</sub> POST (min)</label>
+              <input id="tcRoute8" type="text" inputmode="decimal" autocomplete="off" />
+            </div>
+            <div>
+              <label for="maxElev8">Max water level limit (m)</label>
+              <input id="maxElev8" type="text" inputmode="decimal" value="34" autocomplete="off" />
+            </div>
+            <div>
+              <label for="drainMin8">Extra drain time (min)</label>
+              <input id="drainMin8" type="text" inputmode="decimal" value="60" autocomplete="off" />
+            </div>
+            <div>
+              <label>Hydrograph base</label>
+              <div class="pond-status" id="s8Base">2 t<sub>c</sub></div>
+            </div>
+          </div>
+          <div class="actions pond-toolbar" style="margin-top:12px;">
+            <button type="button" id="btnExample8">Load Aiza trial (ARI 5 · 2 t<sub>c</sub>)</button>
+            <button type="button" class="btn-ghost" id="btnSyncRoute8">Sync Q from Steps 1–2</button>
+            <span id="msg8" class="hint"></span>
+          </div>
+        </section>
+
+        <section class="card" style="margin-top:16px;">
+          <div class="pond-section-head">
+            <h3>Routed hydrograph</h3>
+            <span class="hint" id="routeCaption">I vs O</span>
+          </div>
+          <canvas id="routeChart" height="140"></canvas>
+        </section>
+
+        <section class="card" style="margin-top:16px;">
+          <div class="pond-section-head">
+            <h3>Routing table</h3>
+            <span class="hint">1-minute steps · storage indication</span>
+          </div>
+          <div class="tableWrap" style="max-height:360px;overflow:auto;">
+            <table class="pond-table" id="tableRoute">
+              <thead>
+                <tr>
+                  <th>t (min)</th>
+                  <th>I (m³/s)</th>
+                  <th>S/Δt+O/2</th>
+                  <th>O (m³/s)</th>
+                  <th>Stage (m)</th>
+                  <th>Elev (m)</th>
+                  <th>O ≤ Q<sub>allow</sub>?</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+          <p class="hint">Aiza ARI 5 / 2 t<sub>c</sub>: peak O ≈ 1.606 m³/s, peak elev ≈ 31.694 m at t = 33 min.</p>
+        </section>
+
+        <div class="wizard-nav">
+          <button type="button" class="btn-ghost" id="btnBack7">← Step 7</button>
+          <div class="actions">
+            <button type="button" class="btn-ghost" id="btnSave8">Save Step 8</button>
+            <span class="hint">Pond workflow complete through Step 8</span>
           </div>
         </div>
       </div>

@@ -1,4 +1,4 @@
-/* Pond Routing — Steps 1–7 (… → stage-storage → outlet / SI) */
+/* Pond Routing — Steps 1–8 (full MSMA pond workflow) */
 
 const STORAGE_KEY_1 = 'msma-pond-step1';
 const STORAGE_KEY_2 = 'msma-pond-step2';
@@ -7,6 +7,7 @@ const STORAGE_KEY_4 = 'msma-pond-step4';
 const STORAGE_KEY_5 = 'msma-pond-step5';
 const STORAGE_KEY_6 = 'msma-pond-step6';
 const STORAGE_KEY_7 = 'msma-pond-step7';
+const STORAGE_KEY_8 = 'msma-pond-step8';
 
 const G_ACCEL = 9.81;
 
@@ -85,10 +86,12 @@ let currentStep = 1;
 let inflowChart = null;
 let stageStorageChart = null;
 let stageDischargeChart = null;
+let routeChart = null;
 let selectedPostKey = null;
 let lastStep2Rows = { pre: [], post: [] };
 let lastStageStorage = [];
 let lastStageDischarge = [];
+let lastRouteRows = [];
 
 /* ── math helpers ─────────────────────────────────────────── */
 
@@ -132,7 +135,7 @@ function durationLabel(mult) {
 
 function goToStep(step) {
   currentStep = step;
-  for (const s of [1, 2, 3, 4, 5, 6, 7]) {
+  for (const s of [1, 2, 3, 4, 5, 6, 7, 8]) {
     const panel = document.getElementById(`panelStep${s}`);
     const tab = document.getElementById(`tabStep${s}`);
     if (panel) {
@@ -163,9 +166,12 @@ function goToStep(step) {
   } else if (step === 6) {
     sub.innerHTML = 'Step 6 — Stage–storage relationship';
     recalcStep6();
-  } else {
+  } else if (step === 7) {
     sub.innerHTML = 'Step 7 — Stage–discharge &amp; storage indicator';
     recalcStep7();
+  } else {
+    sub.innerHTML = 'Step 8 — Route inflow hydrograph through the pond';
+    recalcStep8();
   }
   history.replaceState(null, '', `#step${step}`);
 }
@@ -1609,6 +1615,316 @@ function loadSavedStep7() {
   applyOutletInputs(EXAMPLE_OUTLET);
 }
 
+/* ── Step 8 ───────────────────────────────────────────────── */
+
+function triangleInflow(tMin, tcMin, Qi) {
+  if (!(tcMin > 0 && Qi >= 0)) return 0;
+  return Math.max(0, Qi * (1 - Math.abs(tMin / tcMin - 1)));
+}
+
+function ensureRatingCurve() {
+  if (lastStageDischarge?.length) return lastStageDischarge;
+  const r = recalcStep7();
+  return r?.rows || lastStageDischarge || [];
+}
+
+/** Interpolate O and stage H from storage-indicator (workbook VLOOKUP + slope). */
+function interpFromSI(si, rating) {
+  if (!rating?.length) return { O: 0, H: 0 };
+  if (!(si > 0)) return { O: rating[0].O || 0, H: rating[0].H || 0 };
+
+  const withSlope = rating.map((r, i) => {
+    const next = rating[i + 1];
+    let slope = r.slope;
+    let hSlope = NaN;
+    if (next && Number.isFinite(next.SI - r.SI) && next.SI !== r.SI) {
+      if (!Number.isFinite(slope)) slope = (next.O - r.O) / (next.SI - r.SI);
+      hSlope = (next.H - r.H) / (next.SI - r.SI);
+    }
+    return { ...r, slope, hSlope };
+  });
+
+  // Find floor segment (largest SI <= si)
+  let i = 0;
+  for (let k = 0; k < withSlope.length; k++) {
+    if (withSlope[k].SI <= si) i = k;
+  }
+  if (i >= withSlope.length - 1) {
+    // Extrapolate last segment
+    const a = withSlope[withSlope.length - 2] || withSlope[0];
+    const b = withSlope[withSlope.length - 1];
+    const slope = Number.isFinite(a.slope) ? a.slope : 0;
+    const hSlope = Number.isFinite(a.hSlope) ? a.hSlope : 0;
+    return {
+      O: a.O + slope * (si - a.SI),
+      H: a.H + hSlope * (si - a.SI)
+    };
+  }
+  const a = withSlope[i];
+  const slope = Number.isFinite(a.slope) ? a.slope : 0;
+  const hSlope = Number.isFinite(a.hSlope) ? a.hSlope : 0;
+  return {
+    O: a.O + slope * (si - a.SI),
+    H: a.H + hSlope * (si - a.SI)
+  };
+}
+
+function syncRouteQiFromSteps(force = false) {
+  const ari = parseInt(document.getElementById('routeAri8').value, 10);
+  const mult = parseFloat(document.getElementById('routeMult8').value);
+  const peaks = getStep2Peaks();
+  const tcState = getTcState();
+
+  if (Number.isFinite(tcState.governingPostTcMin)) {
+    if (force || !document.getElementById('tcRoute8').value.trim()) {
+      document.getElementById('tcRoute8').value = tcState.governingPostTcMin.toFixed(3);
+    }
+  }
+
+  if (peaks) {
+    const post = peaks.rows.post.find((r) => r.ari === ari && r.mult === mult);
+    const pre = peaks.rows.pre.find((r) => r.ari === ari);
+    if (post && Number.isFinite(post.Q) && (force || !document.getElementById('qi8').value.trim())) {
+      document.getElementById('qi8').value = post.Q.toFixed(3);
+    }
+    if (pre && Number.isFinite(pre.Q) && (force || !document.getElementById('qAllow8').value.trim())) {
+      document.getElementById('qAllow8').value = pre.Q.toFixed(3);
+    }
+  }
+}
+
+function runPondRouting({ tcMin, Qi, qAllow, invert, maxElev, drainMin, rating }) {
+  const hydroEnd = 2 * tcMin;
+  const maxT = Math.ceil(hydroEnd + (Number.isFinite(drainMin) ? drainMin : 60));
+  const rows = [];
+  let SI = 0;
+  let O = 0;
+  let peakO = { t: 0, O: 0, elev: invert };
+  let peakElev = { t: 0, elev: invert, O: 0 };
+  let allOk = true;
+
+  for (let t = 0; t <= maxT; t++) {
+    const I = triangleInflow(t, tcMin, Qi);
+    // Workbook uses I at time t as Ī for that step
+    let SI2;
+    let O2;
+    let H;
+    if (t === 0) {
+      SI2 = 0;
+      O2 = 0;
+      H = 0;
+    } else {
+      SI2 = I + SI - O;
+      if (SI2 < 0) SI2 = 0;
+      const interp = interpFromSI(SI2, rating);
+      O2 = Math.max(0, interp.O);
+      H = Math.max(0, interp.H);
+    }
+    const elev = invert + H;
+    const ok = !(Number.isFinite(qAllow)) || O2 <= qAllow + 1e-9;
+    if (!ok) allOk = false;
+    if (O2 > peakO.O) peakO = { t, O: O2, elev };
+    if (elev > peakElev.elev) peakElev = { t, elev, O: O2 };
+
+    rows.push({ t, I, SI: SI2, O: O2, H, elev, ok });
+    SI = SI2;
+    O = O2;
+  }
+
+  return { rows, peakO, peakElev, allOk, hydroEnd, maxT };
+}
+
+function renderRouteTable(rows) {
+  const tbody = document.querySelector('#tableRoute tbody');
+  tbody.innerHTML = '';
+  // Show every row but mark peaks; for very long tables still OK (~100–150)
+  rows.forEach((r) => {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td>${r.t}</td>
+      <td><span class="pond-out">${fmt(r.I, 3)}</span></td>
+      <td><span class="pond-out">${fmt(r.SI, 3)}</span></td>
+      <td><span class="pond-out">${fmt(r.O, 3)}</span></td>
+      <td><span class="pond-out">${fmt(r.H, 3)}</span></td>
+      <td><span class="pond-out">${fmt(r.elev, 3)}</span></td>
+      <td>${r.ok ? 'YES' : 'NO'}</td>`;
+    if (!r.ok) tr.classList.add('is-governing');
+    tbody.appendChild(tr);
+  });
+}
+
+function drawRouteChart(rows) {
+  const canvas = document.getElementById('routeChart');
+  if (!canvas) return;
+  const labels = rows.map((r) => String(r.t));
+  if (routeChart) routeChart.destroy();
+  routeChart = new Chart(canvas, {
+    type: 'line',
+    data: {
+      labels,
+      datasets: [
+        {
+          label: 'Inflow I',
+          data: rows.map((r) => r.I),
+          borderColor: '#4ea8ff',
+          backgroundColor: 'transparent',
+          tension: 0.1,
+          pointRadius: 0,
+          borderWidth: 2
+        },
+        {
+          label: 'Outflow O',
+          data: rows.map((r) => r.O),
+          borderColor: '#f0a05a',
+          backgroundColor: 'transparent',
+          tension: 0.1,
+          pointRadius: 0,
+          borderWidth: 2
+        },
+        {
+          label: 'Stage H (m)',
+          data: rows.map((r) => r.H),
+          borderColor: '#5dd6a3',
+          backgroundColor: 'transparent',
+          tension: 0.1,
+          pointRadius: 0,
+          borderWidth: 1.5,
+          yAxisID: 'y1'
+        }
+      ]
+    },
+    options: {
+      responsive: true,
+      interaction: { mode: 'index', intersect: false },
+      plugins: {
+        legend: { labels: { color: '#e8f0ff' } }
+      },
+      scales: {
+        x: {
+          title: { display: true, text: 'Time (min)', color: '#7f8ea3' },
+          ticks: { color: '#7f8ea3', maxTicksLimit: 12 },
+          grid: { color: '#1a2433' }
+        },
+        y: {
+          title: { display: true, text: 'Q (m³/s)', color: '#7f8ea3' },
+          ticks: { color: '#7f8ea3' },
+          grid: { color: '#1a2433' },
+          beginAtZero: true
+        },
+        y1: {
+          position: 'right',
+          title: { display: true, text: 'Stage (m)', color: '#7f8ea3' },
+          ticks: { color: '#7f8ea3' },
+          grid: { drawOnChartArea: false },
+          beginAtZero: true
+        }
+      }
+    }
+  });
+}
+
+function recalcStep8() {
+  const msg = document.getElementById('msg8');
+  syncRouteQiFromSteps(false);
+
+  const tcMin = num(document.getElementById('tcRoute8'));
+  const Qi = num(document.getElementById('qi8'));
+  const qAllow = num(document.getElementById('qAllow8'));
+  const maxElev = num(document.getElementById('maxElev8'));
+  const drainMin = num(document.getElementById('drainMin8'));
+  const invert = num(document.getElementById('invert7')) || num(document.getElementById('baseElev5')) || 31;
+
+  document.getElementById('s8Base').textContent =
+    Number.isFinite(tcMin) ? `2 tc = ${fmt(2 * tcMin, 2)} min` : '2 tc';
+
+  const rating = ensureRatingCurve();
+  if (!(tcMin > 0 && Qi >= 0) || !rating.length) {
+    msg.textContent = 'Need tc, Qi, and Step 7 rating curve.';
+    return null;
+  }
+
+  const result = runPondRouting({
+    tcMin, Qi, qAllow, invert, maxElev, drainMin, rating
+  });
+  lastRouteRows = result.rows;
+  renderRouteTable(result.rows);
+  drawRouteChart(result.rows);
+
+  document.getElementById('s8Qi').textContent = `${fmt(Qi, 3)} m³/s`;
+  document.getElementById('s8Opeak').textContent =
+    `${fmt(result.peakO.O, 3)} m³/s @ t=${result.peakO.t}`;
+  document.getElementById('s8Hpeak').textContent =
+    `${fmt(result.peakElev.elev, 3)} m @ t=${result.peakElev.t}`;
+
+  const checkEl = document.getElementById('s8Check');
+  const underAllow = Number.isFinite(qAllow) && result.peakO.O <= qAllow;
+  const underWL = Number.isFinite(maxElev) && result.peakElev.elev <= maxElev;
+  if (underAllow && underWL) {
+    setStatusEl(checkEl, `OK · O ${fmt(result.peakO.O, 3)} ≤ ${fmt(qAllow, 3)}`, 'is-ok');
+  } else if (!underAllow && Number.isFinite(qAllow)) {
+    setStatusEl(checkEl, `O peak ${fmt(result.peakO.O, 3)} > Qallow ${fmt(qAllow, 3)}`, 'is-bad');
+  } else if (!underWL) {
+    setStatusEl(checkEl, `Elev ${fmt(result.peakElev.elev, 3)} > limit ${fmt(maxElev, 3)}`, 'is-bad');
+  } else {
+    setStatusEl(checkEl, '—', null);
+  }
+
+  document.getElementById('routeCaption').textContent =
+    `ARI ${document.getElementById('routeAri8').value} · ${durationLabel(parseFloat(document.getElementById('routeMult8').value))} · ${result.rows.length} steps`;
+
+  msg.textContent = '';
+  return { ...result, tcMin, Qi, qAllow, invert, maxElev };
+}
+
+function saveStep8(announce = true) {
+  const result = recalcStep8();
+  if (!result) return null;
+  const payload = {
+    savedAt: new Date().toISOString(),
+    ari: document.getElementById('routeAri8').value,
+    mult: document.getElementById('routeMult8').value,
+    qi: document.getElementById('qi8').value.trim(),
+    qAllow: document.getElementById('qAllow8').value.trim(),
+    tc: document.getElementById('tcRoute8').value.trim(),
+    maxElev: document.getElementById('maxElev8').value.trim(),
+    drainMin: document.getElementById('drainMin8').value.trim(),
+    peakO: result.peakO,
+    peakElev: result.peakElev
+  };
+  localStorage.setItem(STORAGE_KEY_8, JSON.stringify(payload));
+  if (announce) document.getElementById('msg8').textContent = 'Step 8 saved on this device.';
+  return payload;
+}
+
+function loadExample8() {
+  document.getElementById('routeAri8').value = '5';
+  document.getElementById('routeMult8').value = '2';
+  document.getElementById('maxElev8').value = '34';
+  document.getElementById('drainMin8').value = '60';
+  syncRouteQiFromSteps(true);
+  // Fallback exact Aiza if Step 2 not ready
+  if (!document.getElementById('qi8').value.trim()) document.getElementById('qi8').value = '6.970';
+  if (!document.getElementById('qAllow8').value.trim()) document.getElementById('qAllow8').value = '2.790';
+  if (!document.getElementById('tcRoute8').value.trim()) document.getElementById('tcRoute8').value = '18.808';
+  recalcStep8();
+  document.getElementById('msg8').textContent = 'Loaded Aiza ARI 5 · 2 tc routing trial.';
+}
+
+function loadSavedStep8() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY_8);
+    if (!raw) return;
+    const data = JSON.parse(raw);
+    if (data.ari != null) document.getElementById('routeAri8').value = String(data.ari);
+    if (data.mult != null) document.getElementById('routeMult8').value = String(data.mult);
+    if (data.qi != null) document.getElementById('qi8').value = String(data.qi);
+    if (data.qAllow != null) document.getElementById('qAllow8').value = String(data.qAllow);
+    if (data.tc != null) document.getElementById('tcRoute8').value = String(data.tc);
+    if (data.maxElev != null) document.getElementById('maxElev8').value = String(data.maxElev);
+    if (data.drainMin != null) document.getElementById('drainMin8').value = String(data.drainMin);
+  } catch (_) { /* ignore */ }
+}
+
 /* ── wire up ──────────────────────────────────────────────── */
 
 document.getElementById('tabStep1').addEventListener('click', () => goToStep(1));
@@ -1644,6 +1960,14 @@ document.getElementById('tabStep7').addEventListener('click', () => {
   saveStep6(false);
   goToStep(7);
 });
+document.getElementById('tabStep8').addEventListener('click', () => {
+  saveStep1(false);
+  saveStep2(false);
+  saveStep5(false);
+  saveStep6(false);
+  saveStep7(false);
+  goToStep(8);
+});
 document.getElementById('btnNext2').addEventListener('click', () => {
   saveStep1(false);
   goToStep(2);
@@ -1668,12 +1992,17 @@ document.getElementById('btnNext7').addEventListener('click', () => {
   saveStep6(false);
   goToStep(7);
 });
+document.getElementById('btnNext8').addEventListener('click', () => {
+  saveStep7(false);
+  goToStep(8);
+});
 document.getElementById('btnBack1').addEventListener('click', () => goToStep(1));
 document.getElementById('btnBack2').addEventListener('click', () => goToStep(2));
 document.getElementById('btnBack3').addEventListener('click', () => goToStep(3));
 document.getElementById('btnBack4').addEventListener('click', () => goToStep(4));
 document.getElementById('btnBack5').addEventListener('click', () => goToStep(5));
 document.getElementById('btnBack6').addEventListener('click', () => goToStep(6));
+document.getElementById('btnBack7').addEventListener('click', () => goToStep(7));
 document.getElementById('btnSave2').addEventListener('click', () => saveStep2(true));
 
 document.getElementById('btnExample').addEventListener('click', () => loadExample1(true));
@@ -1694,8 +2023,14 @@ document.getElementById('btnExample4').addEventListener('click', loadExample4);
 document.getElementById('btnExample5').addEventListener('click', loadExample5);
 document.getElementById('btnExample6').addEventListener('click', loadExample6);
 document.getElementById('btnExample7').addEventListener('click', loadExample7);
+document.getElementById('btnExample8').addEventListener('click', loadExample8);
 document.getElementById('btnSyncGrade6').addEventListener('click', syncGradeToStep6);
 document.getElementById('btnSyncInvert7').addEventListener('click', syncInvertFromStep5);
+document.getElementById('btnSyncRoute8').addEventListener('click', () => {
+  syncRouteQiFromSteps(true);
+  recalcStep8();
+  document.getElementById('msg8').textContent = 'Synced Qi / Qallow / tc from Steps 1–2.';
+});
 document.getElementById('btnAddStage5').addEventListener('click', () => {
   const rows = readGradeRows();
   const last = rows[rows.length - 1];
@@ -1712,6 +2047,7 @@ document.getElementById('btnSave4').addEventListener('click', () => saveStep4(tr
 document.getElementById('btnSave5').addEventListener('click', () => saveStep5(true));
 document.getElementById('btnSave6').addEventListener('click', () => saveStep6(true));
 document.getElementById('btnSave7').addEventListener('click', () => saveStep7(true));
+document.getElementById('btnSave8').addEventListener('click', () => saveStep8(true));
 
 ['stationId', 'idfK', 'idfTheta', 'idfN', 'idfX', 'areaHa', 'cPreLo', 'cPreHi', 'cPostLo', 'cPostHi']
   .forEach((id) => {
@@ -1747,8 +2083,22 @@ document.getElementById('qAllow4').addEventListener('input', () => {
   .forEach((id) => {
     document.getElementById(id).addEventListener('input', () => {
       if (currentStep === 7) recalcStep7();
+      if (currentStep === 8) recalcStep8();
     });
   });
+
+['routeAri8', 'routeMult8'].forEach((id) => {
+  document.getElementById(id).addEventListener('change', () => {
+    syncRouteQiFromSteps(true);
+    if (currentStep === 8) recalcStep8();
+  });
+});
+
+['qi8', 'qAllow8', 'tcRoute8', 'maxElev8', 'drainMin8'].forEach((id) => {
+  document.getElementById(id).addEventListener('input', () => {
+    if (currentStep === 8) recalcStep8();
+  });
+});
 
 loadSavedStep1();
 loadSavedStep2();
@@ -1756,6 +2106,7 @@ loadSavedStep3();
 loadSavedStep4();
 loadSavedStep5();
 loadSavedStep7();
+loadSavedStep8();
 
 const hash = location.hash.replace('#', '');
 if (hash === 'step2') goToStep(2);
@@ -1764,4 +2115,5 @@ else if (hash === 'step4') goToStep(4);
 else if (hash === 'step5') goToStep(5);
 else if (hash === 'step6') goToStep(6);
 else if (hash === 'step7') goToStep(7);
+else if (hash === 'step8') goToStep(8);
 else goToStep(1);
