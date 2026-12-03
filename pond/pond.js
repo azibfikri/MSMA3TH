@@ -92,12 +92,13 @@ function buildRow(tbody, data, phase) {
     } else {
       const input = document.createElement('input');
       input.dataset.f = name;
-      input.type = kind === 'text' ? 'text' : 'number';
+      // text + inputmode avoids HTML number-input float display noise
+      input.type = 'text';
       if (kind === 'number') {
-        input.step = 'any';
-        input.min = '0';
+        input.inputMode = 'decimal';
+        input.autocomplete = 'off';
       }
-      input.value = val === '' || val == null ? '' : val;
+      input.value = val === '' || val == null ? '' : String(val);
       input.addEventListener('input', () => recalc());
       td.appendChild(input);
     }
