@@ -1,4 +1,4 @@
-/* Pond Routing — Steps 1–6 (… → grading → stage-storage) */
+/* Pond Routing — Steps 1–7 (… → stage-storage → outlet / SI) */
 
 const STORAGE_KEY_1 = 'msma-pond-step1';
 const STORAGE_KEY_2 = 'msma-pond-step2';
@@ -6,6 +6,19 @@ const STORAGE_KEY_3 = 'msma-pond-step3';
 const STORAGE_KEY_4 = 'msma-pond-step4';
 const STORAGE_KEY_5 = 'msma-pond-step5';
 const STORAGE_KEY_6 = 'msma-pond-step6';
+const STORAGE_KEY_7 = 'msma-pond-step7';
+
+const G_ACCEL = 9.81;
+
+const EXAMPLE_OUTLET = {
+  type: 'Square',
+  B: '1.5',
+  height: '1',
+  Co: '0.6',
+  Hc: '1',
+  invert: '31',
+  dt: '60'
+};
 
 /** POST 100-yr duration multipliers used in Step 4 volume table (workbook) */
 const VOL_MULTS = [1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5];
@@ -71,9 +84,11 @@ const POST_DURATION_MAP = {
 let currentStep = 1;
 let inflowChart = null;
 let stageStorageChart = null;
+let stageDischargeChart = null;
 let selectedPostKey = null;
 let lastStep2Rows = { pre: [], post: [] };
 let lastStageStorage = [];
+let lastStageDischarge = [];
 
 /* ── math helpers ─────────────────────────────────────────── */
 
@@ -117,7 +132,7 @@ function durationLabel(mult) {
 
 function goToStep(step) {
   currentStep = step;
-  for (const s of [1, 2, 3, 4, 5, 6]) {
+  for (const s of [1, 2, 3, 4, 5, 6, 7]) {
     const panel = document.getElementById(`panelStep${s}`);
     const tab = document.getElementById(`tabStep${s}`);
     if (panel) {
@@ -145,9 +160,12 @@ function goToStep(step) {
   } else if (step === 5) {
     sub.innerHTML = 'Step 5 — Pond grading plan (shape &amp; stage areas)';
     recalcStep5();
-  } else {
+  } else if (step === 6) {
     sub.innerHTML = 'Step 6 — Stage–storage relationship';
     recalcStep6();
+  } else {
+    sub.innerHTML = 'Step 7 — Stage–discharge &amp; storage indicator';
+    recalcStep7();
   }
   history.replaceState(null, '', `#step${step}`);
 }
@@ -1340,6 +1358,257 @@ function syncGradeToStep6() {
   document.getElementById('msg6').textContent = 'Synced stage areas from Step 5.';
 }
 
+/* ── Step 7 ───────────────────────────────────────────────── */
+
+function readOutletInputs() {
+  return {
+    type: document.getElementById('orificeType7').value.trim() || 'Square',
+    B: num(document.getElementById('orificeB7')),
+    height: num(document.getElementById('orificeH7')),
+    Co: num(document.getElementById('orificeCo7')),
+    Hc: num(document.getElementById('orificeHc7')),
+    invert: num(document.getElementById('invert7')),
+    dt: num(document.getElementById('dt7'))
+  };
+}
+
+function applyOutletInputs(data) {
+  if (!data) return;
+  if (data.type != null) document.getElementById('orificeType7').value = String(data.type);
+  if (data.B != null) document.getElementById('orificeB7').value = String(data.B);
+  if (data.height != null) document.getElementById('orificeH7').value = String(data.height);
+  if (data.Co != null) document.getElementById('orificeCo7').value = String(data.Co);
+  if (data.Hc != null) document.getElementById('orificeHc7').value = String(data.Hc);
+  if (data.invert != null) document.getElementById('invert7').value = String(data.invert);
+  if (data.dt != null) document.getElementById('dt7').value = String(data.dt);
+}
+
+/**
+ * Workbook outlet rating at depth H (m above LSD):
+ *  H == 0 → O = 0
+ *  H <= orifice height → weir: Cw=1.81+0.22(Ho/Hc), Q=Cw*(B-0.2Ho)*Ho^1.5, Ho=H
+ *  H > orifice height → orifice: Co*A*sqrt(2g*Ho), Ho = H - height/2 (centroid)
+ */
+function outletDischarge(H, out) {
+  const A = out.B * out.height;
+  if (!(H > 0) || !Number.isFinite(H)) {
+    return { flow: 'none', Ho: 0, C: NaN, O: 0, A };
+  }
+  if (H <= out.height) {
+    const Ho = H;
+    const C = 1.81 + 0.22 * (Ho / out.Hc);
+    const O = C * (out.B - 0.2 * Ho) * Math.pow(Ho, 1.5);
+    return { flow: 'weir', Ho, C, O, A };
+  }
+  const Ho = H - out.height / 2;
+  const C = out.Co;
+  const O = out.Co * A * Math.sqrt(2 * G_ACCEL * Ho);
+  return { flow: 'orifice', Ho, C, O, A };
+}
+
+function getStageStorageForOutlet() {
+  // Prefer live Step 6 rows
+  if (lastStageStorage?.length) return { rows: lastStageStorage, source: 'Step 6' };
+  const rebuilt = recalcStep6();
+  if (rebuilt?.rows?.length) return { rows: rebuilt.rows, source: rebuilt.grade.source };
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY_6);
+    if (raw) {
+      const data = JSON.parse(raw);
+      if (data.rows?.length) return { rows: data.rows, source: 'saved Step 6' };
+    }
+  } catch (_) { /* ignore */ }
+  // Fallback Aiza
+  const grade = {
+    baseElev: parseFloat(EXAMPLE_GRADING.baseElev),
+    stages: EXAMPLE_GRADING.stages
+  };
+  return {
+    rows: buildStageStorageRows(grade.baseElev, grade.stages),
+    source: 'Aiza defaults'
+  };
+}
+
+function buildStageDischargeRows(storageRows, out) {
+  const rows = storageRows.map((s) => {
+    const H = Number.isFinite(s.stage) ? s.stage : parseFloat(s.stage);
+    const elev = Number.isFinite(s.elev) ? s.elev : (Number.isFinite(out.invert) ? out.invert + H : NaN);
+    const S = Number.isFinite(s.S) ? s.S : 0;
+    const d = outletDischarge(H, out);
+    const SI = out.dt > 0 ? S / out.dt + d.O / 2 : NaN;
+    return {
+      elev,
+      H,
+      Ho: d.Ho,
+      flow: d.flow,
+      C: d.C,
+      O: d.O,
+      S,
+      SI,
+      slope: NaN
+    };
+  });
+  for (let i = 0; i < rows.length - 1; i++) {
+    const dSI = rows[i + 1].SI - rows[i].SI;
+    const dO = rows[i + 1].O - rows[i].O;
+    rows[i].slope = dSI !== 0 ? dO / dSI : NaN;
+  }
+  return rows;
+}
+
+function renderStageDischargeTable(rows) {
+  const tbody = document.querySelector('#tableStageDischarge tbody');
+  tbody.innerHTML = '';
+  rows.forEach((r) => {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td><span class="pond-out">${fmt(r.elev, 2)}</span></td>
+      <td><span class="pond-out">${fmt(r.H, 2)}</span></td>
+      <td><span class="pond-out">${r.flow === 'none' ? '—' : fmt(r.Ho, 2)}</span></td>
+      <td>${r.flow}</td>
+      <td><span class="pond-out">${Number.isFinite(r.C) ? fmt(r.C, 3) : '—'}</span></td>
+      <td><span class="pond-out">${fmt(r.O, 3)}</span></td>
+      <td><span class="pond-out">${fmt(r.S, 1)}</span></td>
+      <td><span class="pond-out">${fmt(r.SI, 3)}</span></td>
+      <td><span class="pond-out">${Number.isFinite(r.slope) ? fmt(r.slope, 5) : '—'}</span></td>`;
+    tbody.appendChild(tr);
+  });
+}
+
+function drawStageDischargeChart(rows) {
+  const canvas = document.getElementById('stageDischargeChart');
+  if (!canvas) return;
+  const labels = rows.map((r) => Number.isFinite(r.H) ? r.H.toFixed(2) : '');
+  const data = rows.map((r) => (Number.isFinite(r.O) ? r.O : null));
+  if (stageDischargeChart) stageDischargeChart.destroy();
+  stageDischargeChart = new Chart(canvas, {
+    type: 'line',
+    data: {
+      labels,
+      datasets: [{
+        label: 'Outflow O (m³/s)',
+        data,
+        borderColor: '#f0a05a',
+        backgroundColor: 'rgba(240,160,90,0.15)',
+        fill: true,
+        tension: 0.15,
+        pointRadius: 4
+      }]
+    },
+    options: {
+      responsive: true,
+      plugins: {
+        legend: { labels: { color: '#e8f0ff' } }
+      },
+      scales: {
+        x: {
+          title: { display: true, text: 'Stage H (m)', color: '#7f8ea3' },
+          ticks: { color: '#7f8ea3' },
+          grid: { color: '#1a2433' }
+        },
+        y: {
+          title: { display: true, text: 'O (m³/s)', color: '#7f8ea3' },
+          ticks: { color: '#7f8ea3' },
+          grid: { color: '#1a2433' },
+          beginAtZero: true
+        }
+      }
+    }
+  });
+}
+
+function recalcStep7() {
+  const msg = document.getElementById('msg7');
+  const out = readOutletInputs();
+  const pack = getStageStorageForOutlet();
+
+  if (!(out.B > 0 && out.height > 0 && out.Co > 0 && out.Hc > 0 && out.dt > 0)) {
+    msg.textContent = 'Enter valid outlet size, Co, Hc, and Δt.';
+    return null;
+  }
+  if (!pack.rows?.length) {
+    msg.textContent = 'Complete Step 6 first (need stage–storage).';
+    return null;
+  }
+
+  const A = out.B * out.height;
+  const obvert = out.invert + out.height;
+  document.getElementById('s7Area').textContent = `${fmt(A, 2)} m²`;
+  document.getElementById('s7AreaDetail').textContent = `${fmt(A, 2)} m²`;
+  document.getElementById('s7Obvert').textContent = `${fmt(obvert, 2)} m`;
+
+  const rows = buildStageDischargeRows(pack.rows, out);
+  lastStageDischarge = rows;
+  renderStageDischargeTable(rows);
+  drawStageDischargeChart(rows);
+
+  const last = rows[rows.length - 1];
+  document.getElementById('s7Otop').textContent =
+    last && Number.isFinite(last.O) ? `${fmt(last.O, 3)} m³/s` : '—';
+  document.getElementById('s7SItop').textContent =
+    last && Number.isFinite(last.SI) ? `${fmt(last.SI, 1)}` : '—';
+  document.getElementById('sdCaption').textContent =
+    `S from ${pack.source} · Δt=${out.dt} s · ${out.type}`;
+
+  msg.textContent = '';
+  return { out, rows, A, obvert, source: pack.source };
+}
+
+function saveStep7(announce = true) {
+  const result = recalcStep7();
+  if (!result) return null;
+  const payload = {
+    savedAt: new Date().toISOString(),
+    outlet: {
+      type: document.getElementById('orificeType7').value.trim(),
+      B: document.getElementById('orificeB7').value.trim(),
+      height: document.getElementById('orificeH7').value.trim(),
+      Co: document.getElementById('orificeCo7').value.trim(),
+      Hc: document.getElementById('orificeHc7').value.trim(),
+      invert: document.getElementById('invert7').value.trim(),
+      dt: document.getElementById('dt7').value.trim()
+    },
+    rows: result.rows
+  };
+  localStorage.setItem(STORAGE_KEY_7, JSON.stringify(payload));
+  if (announce) document.getElementById('msg7').textContent = 'Step 7 saved on this device.';
+  return payload;
+}
+
+function loadExample7() {
+  applyOutletInputs(EXAMPLE_OUTLET);
+  // Prefer Step 5 LSD if present
+  const base = document.getElementById('baseElev5')?.value?.trim();
+  if (base) document.getElementById('invert7').value = base;
+  recalcStep7();
+  document.getElementById('msg7').textContent = 'Loaded Aiza square orifice 1.5×1 m, Co=0.6.';
+}
+
+function syncInvertFromStep5() {
+  const base = document.getElementById('baseElev5')?.value?.trim();
+  if (base) {
+    document.getElementById('invert7').value = base;
+    document.getElementById('msg7').textContent = `Synced invert/LSD = ${base} m from Step 5.`;
+  } else {
+    document.getElementById('msg7').textContent = 'No Step 5 base elevation to sync.';
+  }
+  recalcStep7();
+}
+
+function loadSavedStep7() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY_7);
+    if (raw) {
+      const data = JSON.parse(raw);
+      if (data.outlet) {
+        applyOutletInputs(data.outlet);
+        return;
+      }
+    }
+  } catch (_) { /* ignore */ }
+  applyOutletInputs(EXAMPLE_OUTLET);
+}
+
 /* ── wire up ──────────────────────────────────────────────── */
 
 document.getElementById('tabStep1').addEventListener('click', () => goToStep(1));
@@ -1368,6 +1637,13 @@ document.getElementById('tabStep6').addEventListener('click', () => {
   saveStep5(false);
   goToStep(6);
 });
+document.getElementById('tabStep7').addEventListener('click', () => {
+  saveStep1(false);
+  saveStep2(false);
+  saveStep5(false);
+  saveStep6(false);
+  goToStep(7);
+});
 document.getElementById('btnNext2').addEventListener('click', () => {
   saveStep1(false);
   goToStep(2);
@@ -1388,11 +1664,16 @@ document.getElementById('btnNext6').addEventListener('click', () => {
   saveStep5(false);
   goToStep(6);
 });
+document.getElementById('btnNext7').addEventListener('click', () => {
+  saveStep6(false);
+  goToStep(7);
+});
 document.getElementById('btnBack1').addEventListener('click', () => goToStep(1));
 document.getElementById('btnBack2').addEventListener('click', () => goToStep(2));
 document.getElementById('btnBack3').addEventListener('click', () => goToStep(3));
 document.getElementById('btnBack4').addEventListener('click', () => goToStep(4));
 document.getElementById('btnBack5').addEventListener('click', () => goToStep(5));
+document.getElementById('btnBack6').addEventListener('click', () => goToStep(6));
 document.getElementById('btnSave2').addEventListener('click', () => saveStep2(true));
 
 document.getElementById('btnExample').addEventListener('click', () => loadExample1(true));
@@ -1412,7 +1693,9 @@ document.getElementById('btnExample3').addEventListener('click', loadExample3);
 document.getElementById('btnExample4').addEventListener('click', loadExample4);
 document.getElementById('btnExample5').addEventListener('click', loadExample5);
 document.getElementById('btnExample6').addEventListener('click', loadExample6);
+document.getElementById('btnExample7').addEventListener('click', loadExample7);
 document.getElementById('btnSyncGrade6').addEventListener('click', syncGradeToStep6);
+document.getElementById('btnSyncInvert7').addEventListener('click', syncInvertFromStep5);
 document.getElementById('btnAddStage5').addEventListener('click', () => {
   const rows = readGradeRows();
   const last = rows[rows.length - 1];
@@ -1428,6 +1711,7 @@ document.getElementById('btnSave3').addEventListener('click', saveStep3);
 document.getElementById('btnSave4').addEventListener('click', () => saveStep4(true));
 document.getElementById('btnSave5').addEventListener('click', () => saveStep5(true));
 document.getElementById('btnSave6').addEventListener('click', () => saveStep6(true));
+document.getElementById('btnSave7').addEventListener('click', () => saveStep7(true));
 
 ['stationId', 'idfK', 'idfTheta', 'idfN', 'idfX', 'areaHa', 'cPreLo', 'cPreHi', 'cPostLo', 'cPostHi']
   .forEach((id) => {
@@ -1459,11 +1743,19 @@ document.getElementById('qAllow4').addEventListener('input', () => {
   });
 });
 
+['orificeType7', 'orificeB7', 'orificeH7', 'orificeCo7', 'orificeHc7', 'invert7', 'dt7']
+  .forEach((id) => {
+    document.getElementById(id).addEventListener('input', () => {
+      if (currentStep === 7) recalcStep7();
+    });
+  });
+
 loadSavedStep1();
 loadSavedStep2();
 loadSavedStep3();
 loadSavedStep4();
 loadSavedStep5();
+loadSavedStep7();
 
 const hash = location.hash.replace('#', '');
 if (hash === 'step2') goToStep(2);
@@ -1471,4 +1763,5 @@ else if (hash === 'step3') goToStep(3);
 else if (hash === 'step4') goToStep(4);
 else if (hash === 'step5') goToStep(5);
 else if (hash === 'step6') goToStep(6);
+else if (hash === 'step7') goToStep(7);
 else goToStep(1);

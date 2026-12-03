@@ -43,8 +43,12 @@
           <span class="tab-num">6</span>
           <span class="tab-label">Storage</span>
         </button>
+        <button class="tab-btn" type="button" id="tabStep7" data-step="7">
+          <span class="tab-num">7</span>
+          <span class="tab-label">Outlet</span>
+        </button>
         <button class="tab-btn" type="button" disabled title="Coming later">
-          <span class="tab-num">7–8</span>
+          <span class="tab-num">8</span>
           <span class="tab-label">Route</span>
         </button>
       </div>
@@ -624,7 +628,115 @@
           <button type="button" class="btn-ghost" id="btnBack5">← Step 5</button>
           <div class="actions">
             <button type="button" class="btn-ghost" id="btnSave6">Save Step 6</button>
-            <button type="button" disabled title="Coming later">Next: Outlet →</button>
+            <button type="button" id="btnNext7">Next: Outlet →</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- ═══════════════ STEP 7 ═══════════════ -->
+      <div class="pond-panel" id="panelStep7" hidden>
+        <section class="card">
+          <h2 style="margin-bottom:4px;">Step 7 — Stage–discharge &amp; storage indicator</h2>
+          <p class="step-intro">
+            Square orifice / weir outlet (MSMA workbook):
+            weir when depth ≤ orifice height —
+            <code>C<sub>w</sub>=1.81+0.22(H<sub>o</sub>/H<sub>c</sub>)</code>,
+            <code>Q<sub>w</sub>=C<sub>w</sub>(B−0.2H<sub>o</sub>)H<sub>o</sub><sup>1.5</sup></code>;
+            orifice when deeper —
+            <code>Q<sub>o</sub>=C<sub>o</sub>·A·√(2gH<sub>o</sub>)</code>
+            with head above orifice mid-height.
+            Storage indicator <code>(S/Δt)+O/2</code> (Δt = 60 s) feeds Step 8 routing.
+          </p>
+          <div class="pond-summary metrics" id="summary7">
+            <div><span class="k">Orifice area</span><span id="s7Area">—</span></div>
+            <div><span class="k">Obvert elev.</span><span id="s7Obvert">—</span></div>
+            <div><span class="k">O at top</span><span id="s7Otop">—</span></div>
+            <div><span class="k">SI at top</span><span id="s7SItop">—</span></div>
+          </div>
+        </section>
+
+        <section class="card" style="margin-top:16px;">
+          <h3>Outlet arrangement</h3>
+          <div class="row four pond-idf-grid">
+            <div>
+              <label for="orificeType7">Orifice type</label>
+              <input id="orificeType7" type="text" value="Square" autocomplete="off" />
+            </div>
+            <div>
+              <label for="orificeB7">Width B (m)</label>
+              <input id="orificeB7" type="text" inputmode="decimal" value="1.5" autocomplete="off" />
+            </div>
+            <div>
+              <label for="orificeH7">Height (m)</label>
+              <input id="orificeH7" type="text" inputmode="decimal" value="1" autocomplete="off" />
+            </div>
+            <div>
+              <label for="orificeCo7">C<sub>o</sub> (sharp edge)</label>
+              <input id="orificeCo7" type="text" inputmode="decimal" value="0.6" autocomplete="off" />
+            </div>
+            <div>
+              <label for="orificeHc7">H<sub>c</sub> initial pond depth (m)</label>
+              <input id="orificeHc7" type="text" inputmode="decimal" value="1" autocomplete="off" />
+            </div>
+            <div>
+              <label for="invert7">Invert / LSD (m)</label>
+              <input id="invert7" type="text" inputmode="decimal" value="31" autocomplete="off" />
+            </div>
+            <div>
+              <label for="dt7">Δt (s)</label>
+              <input id="dt7" type="text" inputmode="decimal" value="60" autocomplete="off" />
+            </div>
+            <div>
+              <label>Area B×H</label>
+              <div class="pond-status" id="s7AreaDetail">—</div>
+            </div>
+          </div>
+          <div class="actions pond-toolbar" style="margin-top:12px;">
+            <button type="button" id="btnExample7">Load Aiza outlet</button>
+            <button type="button" class="btn-ghost" id="btnSyncInvert7">Sync LSD from Step 5</button>
+            <span id="msg7" class="hint"></span>
+          </div>
+        </section>
+
+        <section class="card" style="margin-top:16px;">
+          <div class="pond-section-head">
+            <h3>Stage–discharge &amp; storage indicator</h3>
+            <span class="hint" id="sdCaption">Uses S from Step 6</span>
+          </div>
+          <div class="tableWrap">
+            <table class="pond-table" id="tableStageDischarge">
+              <thead>
+                <tr>
+                  <th>Elev (m)</th>
+                  <th>H (m)</th>
+                  <th>H<sub>o</sub> (m)</th>
+                  <th>Flow</th>
+                  <th>C</th>
+                  <th>O (m³/s)</th>
+                  <th>S (m³)</th>
+                  <th>(S/Δt)+O/2</th>
+                  <th>Slope ΔO/ΔSI</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+          <p class="hint">Aiza check: H=0.5 weir O≈0.950; H=3 orifice O≈6.303; SI≈525.8.</p>
+        </section>
+
+        <section class="card" style="margin-top:16px;">
+          <div class="pond-section-head">
+            <h3>Outflow rating</h3>
+            <span class="hint">O vs stage</span>
+          </div>
+          <canvas id="stageDischargeChart" height="120"></canvas>
+        </section>
+
+        <div class="wizard-nav">
+          <button type="button" class="btn-ghost" id="btnBack6">← Step 6</button>
+          <div class="actions">
+            <button type="button" class="btn-ghost" id="btnSave7">Save Step 7</button>
+            <button type="button" disabled title="Coming later">Next: Route →</button>
           </div>
         </div>
       </div>
