@@ -10,17 +10,24 @@ Client-side calculators for **MSMA** (Malaysian Stormwater Management Manual) wo
 |------|------|--------|
 | **Hub** | `/` | Landing — choose a calculator |
 | **Rainfall / Time–Area** | `/rainfall/` | Live — IDF, pattern, losses, hydrograph |
-| **Pond Routing** | `/pond/` | Step 1 live — pre/post \(t_c\) from overland + channel |
+| **Pond Routing** | `/pond/` | Steps 1–2 live — \(t_c\) + inflow hydrograph |
 
-## Pond Routing Step 1
+## Pond Routing
 
 Matches the Aiza pond-routing workbook:
 
-- Overland travel time: \( t_o = 107 \cdot n \cdot L_o^{1/3} / S_o^{1/5} \) (\(S_o\) in %)
+### Step 1 — \(t_c\)
+- Overland: \( t_o = 107 \cdot n \cdot L_o^{1/3} / S_o^{1/5} \) (\(S_o\) in %)
 - Channel/stream: \( t_d = n \cdot L / (60 \cdot R^{2/3} \cdot S_d^{1/2}) \)
 - Governing \( t_c = \max(t_o + t_d) \) across reaches (pre and post)
 
-Example reaches load from the workbook; values save in `localStorage` for later steps.
+### Step 2 — Inflow hydrograph
+- Station IDF: \( i = \lambda_K \cdot \mathrm{ARI}^{x} / (d + \theta)^{n} \)
+- Rational: \( Q = C \cdot i \cdot A / 360 \)
+- PRE peaks at \(d = t_c\); POST at \(1\)–\(5\,t_c\) (by ARI)
+- Triangular / trapezoidal modified-rational inflow plot (click a POST row)
+
+Defaults: station `3116004`, Aiza IDF coeffs. Saves in `localStorage`.
 
 ## Structure
 

@@ -4,25 +4,26 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>Pond Routing · Step 1 — MSMA Tools</title>
+  <title>Pond Routing — MSMA Tools</title>
   <link rel="stylesheet" href="../style.css" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 </head>
 
 <body>
   <header class="container">
     <p class="crumb"><a href="../index.html">MSMA Tools</a> / Pond Routing</p>
     <h1>Pond Routing</h1>
-    <p class="sub">Step 1 — Pre &amp; post development time of concentration (t<sub>c</sub>)</p>
+    <p class="sub" id="stepSub">Step 1 — Pre &amp; post development time of concentration (t<sub>c</sub>)</p>
   </header>
 
   <main>
     <div class="wizard-wrap pond-wrap">
       <div class="tab-strip pond-steps" role="tablist" aria-label="Pond routing steps">
-        <button class="tab-btn active" type="button" aria-current="step">
+        <button class="tab-btn active" type="button" id="tabStep1" data-step="1">
           <span class="tab-num">1</span>
           <span class="tab-label">t<sub>c</sub></span>
         </button>
-        <button class="tab-btn" type="button" disabled title="Coming next">
+        <button class="tab-btn" type="button" id="tabStep2" data-step="2">
           <span class="tab-num">2</span>
           <span class="tab-label">Inflow</span>
         </button>
@@ -40,88 +41,232 @@
         </button>
       </div>
 
-      <section class="card">
-        <h2 style="margin-bottom:4px;">Step 1 — Catchment &amp; channel properties</h2>
-        <p class="step-intro">
-          Overland: <code>t<sub>o</sub> = 107 · n · L<sub>o</sub><sup>1/3</sup> / S<sub>o</sub><sup>1/5</sup></code>
-          (S<sub>o</sub> in %). Channel/stream:
-          <code>t<sub>d</sub> = n · L<sub>o</sub> / (60 · R<sup>2/3</sup> · S<sub>d</sub><sup>1/2</sup>)</code>.
-          Governing t<sub>c</sub> = max(t<sub>o</sub> + t<sub>d</sub>) across reaches.
-        </p>
+      <!-- ═══════════════ STEP 1 ═══════════════ -->
+      <div class="pond-panel active" id="panelStep1">
+        <section class="card">
+          <h2 style="margin-bottom:4px;">Step 1 — Catchment &amp; channel properties</h2>
+          <p class="step-intro">
+            Overland: <code>t<sub>o</sub> = 107 · n · L<sub>o</sub><sup>1/3</sup> / S<sub>o</sub><sup>1/5</sup></code>
+            (S<sub>o</sub> in %). Channel/stream:
+            <code>t<sub>d</sub> = n · L / (60 · R<sup>2/3</sup> · S<sub>d</sub><sup>1/2</sup>)</code>.
+            Governing t<sub>c</sub> = max(t<sub>o</sub> + t<sub>d</sub>) across reaches.
+          </p>
 
-        <div class="pond-summary metrics" id="summary">
-          <div><span class="k">Governing t<sub>c</sub> PRE</span><span id="tcPre">—</span></div>
-          <div><span class="k">Governing t<sub>c</sub> POST</span><span id="tcPost">—</span></div>
-          <div><span class="k">Governing reach PRE</span><span id="reachPre">—</span></div>
-          <div><span class="k">Governing reach POST</span><span id="reachPost">—</span></div>
-        </div>
+          <div class="pond-summary metrics" id="summary">
+            <div><span class="k">Governing t<sub>c</sub> PRE</span><span id="tcPre">—</span></div>
+            <div><span class="k">Governing t<sub>c</sub> POST</span><span id="tcPost">—</span></div>
+            <div><span class="k">Governing reach PRE</span><span id="reachPre">—</span></div>
+            <div><span class="k">Governing reach POST</span><span id="reachPost">—</span></div>
+          </div>
 
-        <div class="actions pond-toolbar">
-          <button type="button" id="btnExample">Load Aiza example</button>
-          <button type="button" class="btn-ghost" id="btnClear">Clear rows</button>
-          <span id="msg" class="hint"></span>
-        </div>
-      </section>
+          <div class="actions pond-toolbar">
+            <button type="button" id="btnExample">Load Aiza example</button>
+            <button type="button" class="btn-ghost" id="btnClear">Clear rows</button>
+            <span id="msg" class="hint"></span>
+          </div>
+        </section>
 
-      <section class="card" style="margin-top:16px;">
-        <div class="pond-section-head">
-          <h3>PRE-development — overland + natural stream</h3>
-          <button type="button" class="btn-ghost" id="addPre">+ Reach</button>
-        </div>
-        <div class="tableWrap">
-          <table class="pond-table" id="tablePre">
-            <thead>
-              <tr>
-                <th>Reach</th>
-                <th>L<sub>o</sub> (m)</th>
-                <th>n*</th>
-                <th>S<sub>o</sub> (%)</th>
-                <th>t<sub>o</sub> (min)</th>
-                <th>L (m)</th>
-                <th>n</th>
-                <th>S<sub>d</sub> (m/m)</th>
-                <th>R (m)</th>
-                <th>t<sub>d</sub> (min)</th>
-                <th>t<sub>c</sub> (min)</th>
-                <th></th>
-              </tr>
-            </thead>
-            <tbody></tbody>
-          </table>
-        </div>
-      </section>
+        <section class="card" style="margin-top:16px;">
+          <div class="pond-section-head">
+            <h3>PRE-development — overland + natural stream</h3>
+            <button type="button" class="btn-ghost" id="addPre">+ Reach</button>
+          </div>
+          <div class="tableWrap">
+            <table class="pond-table" id="tablePre">
+              <thead>
+                <tr>
+                  <th>Reach</th>
+                  <th>L<sub>o</sub> (m)</th>
+                  <th>n*</th>
+                  <th>S<sub>o</sub> (%)</th>
+                  <th>t<sub>o</sub> (min)</th>
+                  <th>L (m)</th>
+                  <th>n</th>
+                  <th>S<sub>d</sub> (m/m)</th>
+                  <th>R (m)</th>
+                  <th>t<sub>d</sub> (min)</th>
+                  <th>t<sub>c</sub> (min)</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </section>
 
-      <section class="card" style="margin-top:16px;">
-        <div class="pond-section-head">
-          <h3>POST-development — overland + concrete channel</h3>
-          <button type="button" class="btn-ghost" id="addPost">+ Reach</button>
-        </div>
-        <div class="tableWrap">
-          <table class="pond-table" id="tablePost">
-            <thead>
-              <tr>
-                <th>Reach</th>
-                <th>L<sub>o</sub> (m)</th>
-                <th>n*</th>
-                <th>S<sub>o</sub> (%)</th>
-                <th>t<sub>o</sub> (min)</th>
-                <th>L (m)</th>
-                <th>n</th>
-                <th>S<sub>d</sub> (m/m)</th>
-                <th>R (m)</th>
-                <th>t<sub>d</sub> (min)</th>
-                <th>t<sub>c</sub> (min)</th>
-                <th></th>
-              </tr>
-            </thead>
-            <tbody></tbody>
-          </table>
-        </div>
-      </section>
+        <section class="card" style="margin-top:16px;">
+          <div class="pond-section-head">
+            <h3>POST-development — overland + concrete channel</h3>
+            <button type="button" class="btn-ghost" id="addPost">+ Reach</button>
+          </div>
+          <div class="tableWrap">
+            <table class="pond-table" id="tablePost">
+              <thead>
+                <tr>
+                  <th>Reach</th>
+                  <th>L<sub>o</sub> (m)</th>
+                  <th>n*</th>
+                  <th>S<sub>o</sub> (%)</th>
+                  <th>t<sub>o</sub> (min)</th>
+                  <th>L (m)</th>
+                  <th>n</th>
+                  <th>S<sub>d</sub> (m/m)</th>
+                  <th>R (m)</th>
+                  <th>t<sub>d</sub> (min)</th>
+                  <th>t<sub>c</sub> (min)</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </section>
 
-      <div class="wizard-nav">
-        <a class="btn-back" href="../index.html">← Hub</a>
-        <button type="button" id="btnSave" title="Saves for later steps">Save Step 1</button>
+        <div class="wizard-nav">
+          <a class="btn-back" href="../index.html">← Hub</a>
+          <div class="actions">
+            <button type="button" class="btn-ghost" id="btnSave1">Save Step 1</button>
+            <button type="button" id="btnNext2">Next: Inflow →</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- ═══════════════ STEP 2 ═══════════════ -->
+      <div class="pond-panel" id="panelStep2" hidden>
+        <section class="card">
+          <h2 style="margin-bottom:4px;">Step 2 — Pond inflow hydrograph</h2>
+          <p class="step-intro">
+            IDF: <code>i = λ<sub>K</sub> · ARI<sup>x</sup> / (d + θ)<sup>n</sup></code> (d in hours).
+            Rational: <code>Q = C · i · A / 360</code>.
+            Uses governing t<sub>c</sub> from Step 1. Click a POST row to plot the triangular inflow hydrograph.
+          </p>
+
+          <div class="pond-summary metrics" id="summary2">
+            <div><span class="k">t<sub>c</sub> PRE</span><span id="s2TcPre">—</span></div>
+            <div><span class="k">t<sub>c</sub> POST</span><span id="s2TcPost">—</span></div>
+            <div><span class="k">Selected Q<sub>i</sub></span><span id="s2Qi">—</span></div>
+            <div><span class="k">Hydrograph type</span><span id="s2Type">—</span></div>
+          </div>
+        </section>
+
+        <section class="card" style="margin-top:16px;">
+          <h3>Rainfall station &amp; catchment</h3>
+          <div class="row four pond-idf-grid">
+            <div>
+              <label for="stationId">Station ID</label>
+              <input id="stationId" type="text" value="3116004" autocomplete="off" />
+            </div>
+            <div>
+              <label for="idfK">λ<sub>K</sub> (K)</label>
+              <input id="idfK" type="text" inputmode="decimal" value="73.602" autocomplete="off" />
+            </div>
+            <div>
+              <label for="idfTheta">θ (hr)</label>
+              <input id="idfTheta" type="text" inputmode="decimal" value="0.33" autocomplete="off" />
+            </div>
+            <div>
+              <label for="idfN">n</label>
+              <input id="idfN" type="text" inputmode="decimal" value="0.874" autocomplete="off" />
+            </div>
+            <div>
+              <label for="idfX">x</label>
+              <input id="idfX" type="text" inputmode="decimal" value="0.164" autocomplete="off" />
+            </div>
+            <div>
+              <label for="areaHa">A (ha)</label>
+              <input id="areaHa" type="text" inputmode="decimal" value="38.761" autocomplete="off" />
+            </div>
+            <div>
+              <label for="cPreLo">C pre (ARI &lt; 10)</label>
+              <input id="cPreLo" type="text" inputmode="decimal" value="0.3" autocomplete="off" />
+            </div>
+            <div>
+              <label for="cPreHi">C pre (ARI ≥ 10)</label>
+              <input id="cPreHi" type="text" inputmode="decimal" value="0.4" autocomplete="off" />
+            </div>
+            <div>
+              <label for="cPostLo">C post (ARI &lt; 10)</label>
+              <input id="cPostLo" type="text" inputmode="decimal" value="0.65" autocomplete="off" />
+            </div>
+            <div>
+              <label for="cPostHi">C post (ARI ≥ 10)</label>
+              <input id="cPostHi" type="text" inputmode="decimal" value="0.7" autocomplete="off" />
+            </div>
+          </div>
+          <div class="actions pond-toolbar" style="margin-top:12px;">
+            <button type="button" id="btnExample2">Load Aiza IDF defaults</button>
+            <span id="msg2" class="hint"></span>
+          </div>
+        </section>
+
+        <section class="card" style="margin-top:16px;">
+          <h3>PRE-development discharge (storm = t<sub>c</sub>)</h3>
+          <div class="tableWrap">
+            <table class="pond-table" id="tablePreQ">
+              <thead>
+                <tr>
+                  <th>ARI (yr)</th>
+                  <th>Duration</th>
+                  <th>d (hr)</th>
+                  <th>i (mm/hr)</th>
+                  <th>C</th>
+                  <th>A (ha)</th>
+                  <th>Q (m³/s)</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="card" style="margin-top:16px;">
+          <h3>POST-development discharge (critical storm durations)</h3>
+          <p class="hint" style="margin-top:0;">Click a row to draw its inflow hydrograph.</p>
+          <div class="tableWrap">
+            <table class="pond-table" id="tablePostQ">
+              <thead>
+                <tr>
+                  <th>ARI (yr)</th>
+                  <th>Duration</th>
+                  <th>d (hr)</th>
+                  <th>i (mm/hr)</th>
+                  <th>C</th>
+                  <th>A (ha)</th>
+                  <th>Q (m³/s)</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="card" style="margin-top:16px;">
+          <div class="pond-section-head">
+            <h3>Inflow hydrograph</h3>
+            <span class="hint" id="hydroCaption">Select a POST row</span>
+          </div>
+          <canvas id="inflowChart" height="120"></canvas>
+          <div class="tableWrap" style="margin-top:12px;">
+            <table class="pond-table" id="tableHydroPts">
+              <thead>
+                <tr>
+                  <th>t (min)</th>
+                  <th>Q (m³/s)</th>
+                  <th>Note</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </section>
+
+        <div class="wizard-nav">
+          <button type="button" class="btn-ghost" id="btnBack1">← Step 1</button>
+          <div class="actions">
+            <button type="button" class="btn-ghost" id="btnSave2">Save Step 2</button>
+            <button type="button" disabled title="Coming later">Next: Outflow →</button>
+          </div>
+        </div>
       </div>
     </div>
   </main>

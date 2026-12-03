@@ -745,3 +745,37 @@ tfoot th {
     grid-template-columns: repeat(4, 1fr);
   }
 }
+
+.pond-panel[hidden] {
+  display: none !important;
+}
+
+.pond-idf-grid {
+  grid-template-columns: repeat(2, 1fr);
+}
+
+@media (min-width: 900px) {
+  .pond-idf-grid {
+    grid-template-columns: repeat(5, 1fr);
+  }
+}
+
+.pond-row-click {
+  cursor: pointer;
+}
+
+.pond-row-click:hover {
+  background: rgba(78, 168, 255, .06);
+}
+
+.pond-table tr.is-selected {
+  background: rgba(78, 168, 255, .12);
+}
+
+.pond-table tr.is-selected td {
+  color: var(--accent);
+}
+
+#inflowChart {
+  max-height: 320px;
+}
