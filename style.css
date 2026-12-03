@@ -556,6 +556,24 @@ tfoot th {
   border: 1px solid #1a2433;
 }
 
+.pond-steps {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
+}
+
+.pond-steps .tab-btn {
+  flex: 0 0 auto;
+  min-width: 4.5rem;
+}
+
+@media (min-width: 900px) {
+  .pond-steps .tab-btn {
+    flex: 1;
+    min-width: 0;
+  }
+}
+
 .tab-btn {
   flex: 1;
   display: flex;
@@ -776,8 +794,24 @@ tfoot th {
   color: var(--accent);
 }
 
-#inflowChart {
+#inflowChart,
+#stageStorageChart,
+#stageDischargeChart,
+#routeChart {
   max-height: 320px;
+}
+
+.pond-table tr.is-peak {
+  background: rgba(78, 168, 255, .1);
+}
+
+.pond-table tr.is-fail {
+  background: rgba(255, 107, 107, .1);
+}
+
+.pond-table tr.is-fail td:last-child {
+  color: var(--danger);
+  font-weight: 700;
 }
 
 .row.three {

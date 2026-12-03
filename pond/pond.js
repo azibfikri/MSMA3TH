@@ -764,9 +764,9 @@ function recalcStep3() {
   };
 }
 
-function saveStep3() {
+function saveStep3(announce = true) {
   const result = recalcStep3();
-  if (!result) return;
+  if (!result) return null;
   const payload = {
     savedAt: new Date().toISOString(),
     landUse: document.getElementById('landUse').value,
@@ -781,7 +781,8 @@ function saveStep3() {
     pondPct: result.pondPct
   };
   localStorage.setItem(STORAGE_KEY_3, JSON.stringify(payload));
-  document.getElementById('msg3').textContent = 'Step 3 saved on this device.';
+  if (announce) document.getElementById('msg3').textContent = 'Step 3 saved on this device.';
+  return payload;
 }
 
 function loadExample3() {
@@ -1734,12 +1735,13 @@ function runPondRouting({ tcMin, Qi, qAllow, invert, maxElev, drainMin, rating }
   return { rows, peakO, peakElev, allOk, hydroEnd, maxT };
 }
 
-function renderRouteTable(rows) {
+function renderRouteTable(rows, peakO, peakElev) {
   const tbody = document.querySelector('#tableRoute tbody');
   tbody.innerHTML = '';
-  // Show every row but mark peaks; for very long tables still OK (~100–150)
   rows.forEach((r) => {
     const tr = document.createElement('tr');
+    const isPeakO = peakO && r.t === peakO.t;
+    const isPeakH = peakElev && r.t === peakElev.t;
     tr.innerHTML = `
       <td>${r.t}</td>
       <td><span class="pond-out">${fmt(r.I, 3)}</span></td>
@@ -1748,7 +1750,8 @@ function renderRouteTable(rows) {
       <td><span class="pond-out">${fmt(r.H, 3)}</span></td>
       <td><span class="pond-out">${fmt(r.elev, 3)}</span></td>
       <td>${r.ok ? 'YES' : 'NO'}</td>`;
-    if (!r.ok) tr.classList.add('is-governing');
+    if (!r.ok) tr.classList.add('is-fail');
+    else if (isPeakO || isPeakH) tr.classList.add('is-peak');
     tbody.appendChild(tr);
   });
 }
@@ -1847,7 +1850,7 @@ function recalcStep8() {
     tcMin, Qi, qAllow, invert, maxElev, drainMin, rating
   });
   lastRouteRows = result.rows;
-  renderRouteTable(result.rows);
+  renderRouteTable(result.rows, result.peakO, result.peakElev);
   drawRouteChart(result.rows);
 
   document.getElementById('s8Qi').textContent = `${fmt(Qi, 3)} m³/s`;
@@ -1977,9 +1980,10 @@ document.getElementById('btnNext3').addEventListener('click', () => {
   goToStep(3);
 });
 document.getElementById('btnNext4').addEventListener('click', () => {
-  saveStep3();
+  saveStep3(false);
   goToStep(4);
 });
+document.getElementById('btnSave3').addEventListener('click', () => saveStep3(true));
 document.getElementById('btnNext5').addEventListener('click', () => {
   saveStep4(false);
   goToStep(5);
@@ -2042,7 +2046,6 @@ document.getElementById('btnAddStage5').addEventListener('click', () => {
 });
 document.getElementById('btnSyncArea3').addEventListener('click', syncAreaFromStep2);
 document.getElementById('btnSyncQ4').addEventListener('click', syncQallowFromStep3);
-document.getElementById('btnSave3').addEventListener('click', saveStep3);
 document.getElementById('btnSave4').addEventListener('click', () => saveStep4(true));
 document.getElementById('btnSave5').addEventListener('click', () => saveStep5(true));
 document.getElementById('btnSave6').addEventListener('click', () => saveStep6(true));
