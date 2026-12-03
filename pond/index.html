@@ -31,7 +31,7 @@
           <span class="tab-num">3</span>
           <span class="tab-label">Outflow</span>
         </button>
-        <button class="tab-btn" type="button" disabled title="Coming later">
+        <button class="tab-btn" type="button" id="tabStep4" data-step="4">
           <span class="tab-num">4</span>
           <span class="tab-label">Volume</span>
         </button>
@@ -392,7 +392,89 @@
           <button type="button" class="btn-ghost" id="btnBack2">← Step 2</button>
           <div class="actions">
             <button type="button" class="btn-ghost" id="btnSave3">Save Step 3</button>
-            <button type="button" disabled title="Coming later">Next: Volume →</button>
+            <button type="button" id="btnNext4">Next: Volume →</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- ═══════════════ STEP 4 ═══════════════ -->
+      <div class="pond-panel" id="panelStep4" hidden>
+        <section class="card">
+          <h2 style="margin-bottom:4px;">Step 4 — Preliminary pond volume</h2>
+          <p class="step-intro">
+            100-yr ARI inflow vs allowable outflow. Workbook storage estimate:
+            type 2 (<code>d = t<sub>c</sub></code>):
+            <code>V = ½ · t<sub>i</sub> · (Q<sub>i</sub> − Q<sub>allow</sub>)</code>;
+            type 1 (<code>d &gt; t<sub>c</sub></code>):
+            <code>V = d · Q<sub>i</sub> − ½ · t<sub>i</sub> · Q<sub>allow</sub></code>
+            with <code>t<sub>i</sub> = d + t<sub>c</sub></code> (seconds). Largest V is the preliminary volume.
+          </p>
+          <div class="pond-summary metrics" id="summary4">
+            <div><span class="k">t<sub>c</sub> POST</span><span id="s4TcPost">—</span></div>
+            <div><span class="k">Q<sub>allow</sub></span><span id="s4Qallow">—</span></div>
+            <div><span class="k">Critical duration</span><span id="s4CritDur">—</span></div>
+            <div><span class="k">Required volume</span><span id="s4Vol">—</span></div>
+          </div>
+        </section>
+
+        <section class="card" style="margin-top:16px;">
+          <h3>Allowable outflow for volume estimate</h3>
+          <p class="hint" style="margin-top:0;">
+            Aiza workbook uses pre-development 20-yr Q as Q<sub>allow</sub> in this table.
+            You can override with the design Q<sub>allow</sub> from Step 3.
+          </p>
+          <div class="row three" style="margin-top:8px;">
+            <div>
+              <label>Q<sub>pre,20</sub> (m³/s)</label>
+              <div class="pond-status" id="s4Qpre20">—</div>
+            </div>
+            <div>
+              <label for="qAllow4">Q<sub>allow</sub> used in V (m³/s)</label>
+              <input id="qAllow4" type="text" inputmode="decimal" autocomplete="off" />
+            </div>
+            <div>
+              <label>Source</label>
+              <div class="pond-status" id="s4Qsource">—</div>
+            </div>
+          </div>
+          <div class="actions pond-toolbar" style="margin-top:12px;">
+            <button type="button" id="btnExample4">Load Aiza Step 4 (Q<sub>pre,20</sub>)</button>
+            <button type="button" class="btn-ghost" id="btnSyncQ4">Use Step 3 Q<sub>allow</sub></button>
+            <span id="msg4" class="hint"></span>
+          </div>
+        </section>
+
+        <section class="card" style="margin-top:16px;">
+          <div class="pond-section-head">
+            <h3>100 ARI pond — volume by storm duration</h3>
+            <span class="hint" id="volCaption">POST 100-yr · Q from Step 2</span>
+          </div>
+          <div class="tableWrap">
+            <table class="pond-table" id="tableVol">
+              <thead>
+                <tr>
+                  <th>ARI</th>
+                  <th>Duration</th>
+                  <th>Type</th>
+                  <th>d (s)</th>
+                  <th>Q<sub>i</sub> (m³/s)</th>
+                  <th>Q<sub>allow</sub> (m³/s)</th>
+                  <th>t<sub>i</sub> (s)</th>
+                  <th>Volume (m³)</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+          <p class="hint" id="s4VolHint">Largest volume row is highlighted (Aiza: 4.0 t<sub>c</sub> ≈ 22,477 m³).</p>
+        </section>
+
+        <div class="wizard-nav">
+          <button type="button" class="btn-ghost" id="btnBack3">← Step 3</button>
+          <div class="actions">
+            <button type="button" class="btn-ghost" id="btnSave4">Save Step 4</button>
+            <button type="button" disabled title="Coming later">Next: Grading →</button>
           </div>
         </div>
       </div>

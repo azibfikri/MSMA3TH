@@ -1,8 +1,12 @@
-/* Pond Routing — Step 1 (tc) + Step 2 (inflow / Rational + hydrograph) */
+/* Pond Routing — Steps 1–4 (tc → inflow → outflow → volume) */
 
 const STORAGE_KEY_1 = 'msma-pond-step1';
 const STORAGE_KEY_2 = 'msma-pond-step2';
 const STORAGE_KEY_3 = 'msma-pond-step3';
+const STORAGE_KEY_4 = 'msma-pond-step4';
+
+/** POST 100-yr duration multipliers used in Step 4 volume table (workbook) */
+const VOL_MULTS = [1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5];
 
 /** Workbook Table 2.11-style guidance → recommended pond area % of catchment */
 const TABLE_211 = {
@@ -94,7 +98,7 @@ function durationLabel(mult) {
 
 function goToStep(step) {
   currentStep = step;
-  for (const s of [1, 2, 3]) {
+  for (const s of [1, 2, 3, 4]) {
     const panel = document.getElementById(`panelStep${s}`);
     const tab = document.getElementById(`tabStep${s}`);
     if (panel) {
@@ -113,9 +117,12 @@ function goToStep(step) {
   } else if (step === 2) {
     sub.innerHTML = 'Step 2 — Compute pond inflow hydrograph (IDF + Rational)';
     recalcStep2();
-  } else {
+  } else if (step === 3) {
     sub.innerHTML = 'Step 3 — Outflow limits &amp; pond area percentage';
     recalcStep3();
+  } else {
+    sub.innerHTML = 'Step 4 — Preliminary estimate of pond volume';
+    recalcStep4();
   }
   history.replaceState(null, '', `#step${step}`);
 }
@@ -762,6 +769,186 @@ function loadSavedStep3() {
   } catch (_) { /* ignore */ }
 }
 
+/* ── Step 4 ───────────────────────────────────────────────── */
+
+/**
+ * Workbook preliminary storage:
+ *  type 2 (d = tc): V = 0.5 * ti * (Qi − Qallow), ti = 2d
+ *  type 1 (d > tc): V = d * Qi − 0.5 * ti * Qallow, ti = d + tc
+ * times in seconds, Q in m³/s → V in m³
+ */
+function prelimVolume(dSec, tcSec, Qi, Qallow, type) {
+  if (!(dSec > 0 && tcSec > 0 && Number.isFinite(Qi) && Number.isFinite(Qallow))) return NaN;
+  const ti = type === 2 ? 2 * dSec : dSec + tcSec;
+  if (type === 2) return 0.5 * ti * (Qi - Qallow);
+  return dSec * Qi - 0.5 * ti * Qallow;
+}
+
+function resolveQallow4(peaks) {
+  const typed = num(document.getElementById('qAllow4'));
+  if (Number.isFinite(typed) && typed > 0) {
+    return { qAllow: typed, source: 'manual / Step 4 input' };
+  }
+  const from3 = num(document.getElementById('qAllow'));
+  if (Number.isFinite(from3) && from3 > 0) {
+    return { qAllow: from3, source: 'Step 3 Qallow' };
+  }
+  if (peaks && Number.isFinite(peaks.qPre20)) {
+    return { qAllow: peaks.qPre20, source: 'workbook Qpre,20' };
+  }
+  return { qAllow: NaN, source: '—' };
+}
+
+function buildVolumeRows(tcPostMin, postRows, qAllow) {
+  const tcSec = tcPostMin * 60;
+  const rows = [];
+  for (const mult of VOL_MULTS) {
+    const post = postRows.find((r) => r.ari === 100 && r.mult === mult);
+    const Qi = post?.Q;
+    const type = mult === 1 ? 2 : 1;
+    const dSec = mult * tcSec;
+    const tiSec = type === 2 ? 2 * dSec : dSec + tcSec;
+    const V = prelimVolume(dSec, tcSec, Qi, qAllow, type);
+    rows.push({
+      ari: 100,
+      mult,
+      durLabel: durationLabel(mult),
+      type,
+      dSec,
+      Qi,
+      qAllow,
+      tiSec,
+      V
+    });
+  }
+  return rows;
+}
+
+function renderVolTable(rows) {
+  const tbody = document.querySelector('#tableVol tbody');
+  tbody.innerHTML = '';
+  let best = null;
+  for (const r of rows) {
+    if (Number.isFinite(r.V) && (!best || r.V > best.V)) best = r;
+  }
+  rows.forEach((r) => {
+    const tr = document.createElement('tr');
+    const isMax = best && r === best;
+    tr.classList.toggle('is-governing', isMax);
+    tr.innerHTML = `
+      <td>${r.ari}</td>
+      <td>${r.durLabel}</td>
+      <td>type ${r.type}</td>
+      <td><span class="pond-out">${fmt(r.dSec, 1)}</span></td>
+      <td><span class="pond-out">${fmt(r.Qi, 3)}</span></td>
+      <td><span class="pond-out">${fmt(r.qAllow, 3)}</span></td>
+      <td><span class="pond-out">${fmt(r.tiSec, 1)}</span></td>
+      <td><span class="pond-out">${fmt(r.V, 1)}</span></td>
+      <td>${isMax ? '<span class="hint">largest</span>' : ''}</td>`;
+    tbody.appendChild(tr);
+  });
+  return best;
+}
+
+function ensureQallow4Seeded(peaks) {
+  const el = document.getElementById('qAllow4');
+  if (el.value.trim()) return;
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY_4);
+    if (raw) {
+      const data = JSON.parse(raw);
+      if (data.qAllow != null && String(data.qAllow).trim() !== '') {
+        el.value = String(data.qAllow);
+        return;
+      }
+    }
+  } catch (_) { /* ignore */ }
+  // Match workbook: default Qallow = Qpre20 for volume table
+  if (peaks && Number.isFinite(peaks.qPre20)) {
+    el.value = peaks.qPre20.toFixed(3);
+  }
+}
+
+function recalcStep4() {
+  const msg = document.getElementById('msg4');
+  const peaks = getStep2Peaks();
+  if (!peaks || !Number.isFinite(peaks.tcState.governingPostTcMin) || !Number.isFinite(peaks.qPre20)) {
+    msg.textContent = 'Complete Steps 1–2 first (need tc POST and Qpre,20).';
+    return null;
+  }
+
+  ensureQallow4Seeded(peaks);
+  const { qAllow, source } = resolveQallow4(peaks);
+  const tcPost = peaks.tcState.governingPostTcMin;
+  const rows = buildVolumeRows(tcPost, peaks.rows.post, qAllow);
+  const best = renderVolTable(rows);
+
+  document.getElementById('s4TcPost').textContent = `${fmt(tcPost)} min`;
+  document.getElementById('s4Qpre20').textContent = `${fmt(peaks.qPre20)} m³/s`;
+  document.getElementById('s4Qallow').textContent = Number.isFinite(qAllow) ? `${fmt(qAllow)} m³/s` : '—';
+  document.getElementById('s4Qsource').textContent = source;
+  document.getElementById('s4CritDur').textContent = best ? best.durLabel : '—';
+  document.getElementById('s4Vol').textContent = best && Number.isFinite(best.V)
+    ? `${fmt(best.V, 0)} m³`
+    : '—';
+  document.getElementById('volCaption').textContent =
+    `POST 100-yr · tc = ${fmt(tcPost)} min · Qallow = ${fmt(qAllow)} m³/s`;
+  document.getElementById('s4VolHint').textContent = best && Number.isFinite(best.V)
+    ? `Largest volume at ${best.durLabel}: ${fmt(best.V, 1)} m³ (Aiza workbook ≈ 22,477 m³ at 4.0 tc).`
+    : 'Largest volume row is highlighted.';
+
+  msg.textContent = '';
+  return { peaks, qAllow, source, rows, best, tcPost };
+}
+
+function saveStep4(announce = true) {
+  const result = recalcStep4();
+  if (!result) return null;
+  const payload = {
+    savedAt: new Date().toISOString(),
+    qAllow: document.getElementById('qAllow4').value.trim(),
+    qPre20: result.peaks.qPre20,
+    tcPostMin: result.tcPost,
+    criticalDuration: result.best?.durLabel || null,
+    requiredVolumeM3: result.best?.V ?? null,
+    rows: result.rows
+  };
+  localStorage.setItem(STORAGE_KEY_4, JSON.stringify(payload));
+  if (announce) document.getElementById('msg4').textContent = 'Step 4 saved on this device.';
+  return payload;
+}
+
+function loadExample4() {
+  const peaks = getStep2Peaks();
+  if (peaks && Number.isFinite(peaks.qPre20)) {
+    document.getElementById('qAllow4').value = peaks.qPre20.toFixed(3);
+  }
+  recalcStep4();
+  document.getElementById('msg4').textContent = 'Using workbook Qpre,20 as Qallow (Aiza Step 4).';
+}
+
+function syncQallowFromStep3() {
+  const from3 = document.getElementById('qAllow').value.trim();
+  if (from3) {
+    document.getElementById('qAllow4').value = from3;
+    document.getElementById('msg4').textContent = `Synced Qallow = ${from3} from Step 3.`;
+  } else {
+    document.getElementById('msg4').textContent = 'Step 3 has no Qallow yet — enter one there or use Aiza defaults.';
+  }
+  recalcStep4();
+}
+
+function loadSavedStep4() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY_4);
+    if (!raw) return;
+    const data = JSON.parse(raw);
+    if (data.qAllow != null && String(data.qAllow).trim() !== '') {
+      document.getElementById('qAllow4').value = String(data.qAllow);
+    }
+  } catch (_) { /* ignore */ }
+}
+
 /* ── wire up ──────────────────────────────────────────────── */
 
 document.getElementById('tabStep1').addEventListener('click', () => goToStep(1));
@@ -774,6 +961,11 @@ document.getElementById('tabStep3').addEventListener('click', () => {
   saveStep2(false);
   goToStep(3);
 });
+document.getElementById('tabStep4').addEventListener('click', () => {
+  saveStep1(false);
+  saveStep2(false);
+  goToStep(4);
+});
 document.getElementById('btnNext2').addEventListener('click', () => {
   saveStep1(false);
   goToStep(2);
@@ -782,8 +974,13 @@ document.getElementById('btnNext3').addEventListener('click', () => {
   saveStep2(false);
   goToStep(3);
 });
+document.getElementById('btnNext4').addEventListener('click', () => {
+  saveStep3();
+  goToStep(4);
+});
 document.getElementById('btnBack1').addEventListener('click', () => goToStep(1));
 document.getElementById('btnBack2').addEventListener('click', () => goToStep(2));
+document.getElementById('btnBack3').addEventListener('click', () => goToStep(3));
 document.getElementById('btnSave2').addEventListener('click', () => saveStep2(true));
 
 document.getElementById('btnExample').addEventListener('click', () => loadExample1(true));
@@ -800,14 +997,18 @@ document.getElementById('addPost').addEventListener('click', () => {
 
 document.getElementById('btnExample2').addEventListener('click', loadExample2);
 document.getElementById('btnExample3').addEventListener('click', loadExample3);
+document.getElementById('btnExample4').addEventListener('click', loadExample4);
 document.getElementById('btnSyncArea3').addEventListener('click', syncAreaFromStep2);
+document.getElementById('btnSyncQ4').addEventListener('click', syncQallowFromStep3);
 document.getElementById('btnSave3').addEventListener('click', saveStep3);
+document.getElementById('btnSave4').addEventListener('click', () => saveStep4(true));
 
 ['stationId', 'idfK', 'idfTheta', 'idfN', 'idfX', 'areaHa', 'cPreLo', 'cPreHi', 'cPostLo', 'cPostHi']
   .forEach((id) => {
     document.getElementById(id).addEventListener('input', () => {
       if (currentStep === 2) recalcStep2();
       if (currentStep === 3) recalcStep3();
+      if (currentStep === 4) recalcStep4();
     });
   });
 
@@ -820,11 +1021,17 @@ document.getElementById('btnSave3').addEventListener('click', saveStep3);
   });
 });
 
+document.getElementById('qAllow4').addEventListener('input', () => {
+  if (currentStep === 4) recalcStep4();
+});
+
 loadSavedStep1();
 loadSavedStep2();
 loadSavedStep3();
+loadSavedStep4();
 
 const hash = location.hash.replace('#', '');
 if (hash === 'step2') goToStep(2);
 else if (hash === 'step3') goToStep(3);
+else if (hash === 'step4') goToStep(4);
 else goToStep(1);
