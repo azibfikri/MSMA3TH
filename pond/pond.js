@@ -1,10 +1,11 @@
-/* Pond Routing — Steps 1–5 (tc → inflow → outflow → volume → grading) */
+/* Pond Routing — Steps 1–6 (… → grading → stage-storage) */
 
 const STORAGE_KEY_1 = 'msma-pond-step1';
 const STORAGE_KEY_2 = 'msma-pond-step2';
 const STORAGE_KEY_3 = 'msma-pond-step3';
 const STORAGE_KEY_4 = 'msma-pond-step4';
 const STORAGE_KEY_5 = 'msma-pond-step5';
+const STORAGE_KEY_6 = 'msma-pond-step6';
 
 /** POST 100-yr duration multipliers used in Step 4 volume table (workbook) */
 const VOL_MULTS = [1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5];
@@ -69,8 +70,10 @@ const POST_DURATION_MAP = {
 
 let currentStep = 1;
 let inflowChart = null;
+let stageStorageChart = null;
 let selectedPostKey = null;
 let lastStep2Rows = { pre: [], post: [] };
+let lastStageStorage = [];
 
 /* ── math helpers ─────────────────────────────────────────── */
 
@@ -114,7 +117,7 @@ function durationLabel(mult) {
 
 function goToStep(step) {
   currentStep = step;
-  for (const s of [1, 2, 3, 4, 5]) {
+  for (const s of [1, 2, 3, 4, 5, 6]) {
     const panel = document.getElementById(`panelStep${s}`);
     const tab = document.getElementById(`tabStep${s}`);
     if (panel) {
@@ -139,9 +142,12 @@ function goToStep(step) {
   } else if (step === 4) {
     sub.innerHTML = 'Step 4 — Preliminary estimate of pond volume';
     recalcStep4();
-  } else {
+  } else if (step === 5) {
     sub.innerHTML = 'Step 5 — Pond grading plan (shape &amp; stage areas)';
     recalcStep5();
+  } else {
+    sub.innerHTML = 'Step 6 — Stage–storage relationship';
+    recalcStep6();
   }
   history.replaceState(null, '', `#step${step}`);
 }
@@ -1172,6 +1178,168 @@ function loadSavedStep5() {
   document.getElementById('pondShape5').value = EXAMPLE_GRADING.shape;
 }
 
+/* ── Step 6 ───────────────────────────────────────────────── */
+
+function getGradingInputs() {
+  // Prefer live Step 5 table if populated
+  const liveStages = readGradeRows().filter((r) => r.stage !== '' || r.area !== '');
+  const baseLive = document.getElementById('baseElev5')?.value?.trim();
+  if (liveStages.length) {
+    return {
+      baseElev: num(document.getElementById('baseElev5')),
+      baseElevRaw: baseLive,
+      stages: liveStages,
+      source: 'Step 5'
+    };
+  }
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY_5);
+    if (raw) {
+      const data = JSON.parse(raw);
+      if (data.stages?.length) {
+        return {
+          baseElev: parseFloat(data.baseElev),
+          baseElevRaw: data.baseElev,
+          stages: data.stages,
+          source: 'saved Step 5'
+        };
+      }
+    }
+  } catch (_) { /* ignore */ }
+  return {
+    baseElev: parseFloat(EXAMPLE_GRADING.baseElev),
+    baseElevRaw: EXAMPLE_GRADING.baseElev,
+    stages: EXAMPLE_GRADING.stages,
+    source: 'Aiza defaults'
+  };
+}
+
+function buildStageStorageRows(baseElev, stages) {
+  const preview = stageStoragePreview(stages);
+  return preview.map((r) => ({
+    stage: r.stage,
+    elev: Number.isFinite(baseElev) && Number.isFinite(r.stage) ? baseElev + r.stage : NaN,
+    area: r.area,
+    S: r.S,
+    dS: r.dS
+  }));
+}
+
+function renderStageStorageTable(rows) {
+  const tbody = document.querySelector('#tableStageStorage tbody');
+  tbody.innerHTML = '';
+  rows.forEach((r) => {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td><span class="pond-out">${fmt(r.stage, 2)}</span></td>
+      <td><span class="pond-out">${fmt(r.elev, 2)}</span></td>
+      <td><span class="pond-out">${fmt(r.area, 1)}</span></td>
+      <td><span class="pond-out">${fmt(r.S, 1)}</span></td>`;
+    tbody.appendChild(tr);
+  });
+}
+
+function drawStageStorageChart(rows) {
+  const canvas = document.getElementById('stageStorageChart');
+  if (!canvas) return;
+  const labels = rows.map((r) => Number.isFinite(r.stage) ? r.stage.toFixed(2) : '');
+  const data = rows.map((r) => (Number.isFinite(r.S) ? r.S : null));
+  if (stageStorageChart) stageStorageChart.destroy();
+  stageStorageChart = new Chart(canvas, {
+    type: 'line',
+    data: {
+      labels,
+      datasets: [{
+        label: 'Storage S (m³)',
+        data,
+        borderColor: '#5dd6a3',
+        backgroundColor: 'rgba(93,214,163,0.15)',
+        fill: true,
+        tension: 0.15,
+        pointRadius: 4
+      }]
+    },
+    options: {
+      responsive: true,
+      plugins: {
+        legend: { labels: { color: '#e8f0ff' } }
+      },
+      scales: {
+        x: {
+          title: { display: true, text: 'Stage (m)', color: '#7f8ea3' },
+          ticks: { color: '#7f8ea3' },
+          grid: { color: '#1a2433' }
+        },
+        y: {
+          title: { display: true, text: 'S (m³)', color: '#7f8ea3' },
+          ticks: { color: '#7f8ea3' },
+          grid: { color: '#1a2433' },
+          beginAtZero: true
+        }
+      }
+    }
+  });
+}
+
+function recalcStep6() {
+  const msg = document.getElementById('msg6');
+  const grade = getGradingInputs();
+  if (!grade.stages?.length || !Number.isFinite(grade.baseElev)) {
+    msg.textContent = 'Complete Step 5 first (base elevation + stage areas).';
+    lastStageStorage = [];
+    return null;
+  }
+
+  const rows = buildStageStorageRows(grade.baseElev, grade.stages);
+  lastStageStorage = rows;
+  renderStageStorageTable(rows);
+  drawStageStorageChart(rows);
+
+  const last = rows[rows.length - 1];
+  document.getElementById('s6Base').textContent = `${fmt(grade.baseElev, 2)} m`;
+  document.getElementById('s6Count').textContent = String(rows.length);
+  document.getElementById('s6MaxStage').textContent =
+    last && Number.isFinite(last.stage) ? `${fmt(last.stage, 2)} m` : '—';
+  document.getElementById('s6Stop').textContent =
+    last && Number.isFinite(last.S) ? `${fmt(last.S, 0)} m³` : '—';
+  document.getElementById('ssCaption').textContent =
+    `From ${grade.source} · LSD ${fmt(grade.baseElev, 2)} m`;
+
+  msg.textContent = last && Number.isFinite(last.S)
+    ? `Synced from ${grade.source}. Top S = ${fmt(last.S, 1)} m³ (Aiza ≈ 31,359).`
+    : `Using ${grade.source}.`;
+
+  return { grade, rows };
+}
+
+function saveStep6(announce = true) {
+  const result = recalcStep6();
+  if (!result) return null;
+  const payload = {
+    savedAt: new Date().toISOString(),
+    baseElev: result.grade.baseElev,
+    source: result.grade.source,
+    rows: result.rows
+  };
+  localStorage.setItem(STORAGE_KEY_6, JSON.stringify(payload));
+  if (announce) document.getElementById('msg6').textContent = 'Step 6 saved on this device.';
+  return payload;
+}
+
+function loadExample6() {
+  // Ensure Step 5 holds Aiza grading, then rebuild Step 6
+  loadExample5();
+  document.getElementById('msg5').textContent = '';
+  recalcStep6();
+  document.getElementById('msg6').textContent = 'Loaded Aiza stage–storage (from grading areas).';
+}
+
+function syncGradeToStep6() {
+  saveStep5(false);
+  recalcStep6();
+  document.getElementById('msg6').textContent = 'Synced stage areas from Step 5.';
+}
+
 /* ── wire up ──────────────────────────────────────────────── */
 
 document.getElementById('tabStep1').addEventListener('click', () => goToStep(1));
@@ -1194,6 +1362,12 @@ document.getElementById('tabStep5').addEventListener('click', () => {
   saveStep2(false);
   goToStep(5);
 });
+document.getElementById('tabStep6').addEventListener('click', () => {
+  saveStep1(false);
+  saveStep2(false);
+  saveStep5(false);
+  goToStep(6);
+});
 document.getElementById('btnNext2').addEventListener('click', () => {
   saveStep1(false);
   goToStep(2);
@@ -1210,10 +1384,15 @@ document.getElementById('btnNext5').addEventListener('click', () => {
   saveStep4(false);
   goToStep(5);
 });
+document.getElementById('btnNext6').addEventListener('click', () => {
+  saveStep5(false);
+  goToStep(6);
+});
 document.getElementById('btnBack1').addEventListener('click', () => goToStep(1));
 document.getElementById('btnBack2').addEventListener('click', () => goToStep(2));
 document.getElementById('btnBack3').addEventListener('click', () => goToStep(3));
 document.getElementById('btnBack4').addEventListener('click', () => goToStep(4));
+document.getElementById('btnBack5').addEventListener('click', () => goToStep(5));
 document.getElementById('btnSave2').addEventListener('click', () => saveStep2(true));
 
 document.getElementById('btnExample').addEventListener('click', () => loadExample1(true));
@@ -1232,6 +1411,8 @@ document.getElementById('btnExample2').addEventListener('click', loadExample2);
 document.getElementById('btnExample3').addEventListener('click', loadExample3);
 document.getElementById('btnExample4').addEventListener('click', loadExample4);
 document.getElementById('btnExample5').addEventListener('click', loadExample5);
+document.getElementById('btnExample6').addEventListener('click', loadExample6);
+document.getElementById('btnSyncGrade6').addEventListener('click', syncGradeToStep6);
 document.getElementById('btnAddStage5').addEventListener('click', () => {
   const rows = readGradeRows();
   const last = rows[rows.length - 1];
@@ -1246,6 +1427,7 @@ document.getElementById('btnSyncQ4').addEventListener('click', syncQallowFromSte
 document.getElementById('btnSave3').addEventListener('click', saveStep3);
 document.getElementById('btnSave4').addEventListener('click', () => saveStep4(true));
 document.getElementById('btnSave5').addEventListener('click', () => saveStep5(true));
+document.getElementById('btnSave6').addEventListener('click', () => saveStep6(true));
 
 ['stationId', 'idfK', 'idfTheta', 'idfN', 'idfX', 'areaHa', 'cPreLo', 'cPreHi', 'cPostLo', 'cPostHi']
   .forEach((id) => {
@@ -1288,4 +1470,5 @@ if (hash === 'step2') goToStep(2);
 else if (hash === 'step3') goToStep(3);
 else if (hash === 'step4') goToStep(4);
 else if (hash === 'step5') goToStep(5);
+else if (hash === 'step6') goToStep(6);
 else goToStep(1);

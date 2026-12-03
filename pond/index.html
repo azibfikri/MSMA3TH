@@ -39,8 +39,12 @@
           <span class="tab-num">5</span>
           <span class="tab-label">Grading</span>
         </button>
+        <button class="tab-btn" type="button" id="tabStep6" data-step="6">
+          <span class="tab-num">6</span>
+          <span class="tab-label">Storage</span>
+        </button>
         <button class="tab-btn" type="button" disabled title="Coming later">
-          <span class="tab-num">6–8</span>
+          <span class="tab-num">7–8</span>
           <span class="tab-label">Route</span>
         </button>
       </div>
@@ -561,7 +565,66 @@
           <button type="button" class="btn-ghost" id="btnBack4">← Step 4</button>
           <div class="actions">
             <button type="button" class="btn-ghost" id="btnSave5">Save Step 5</button>
-            <button type="button" disabled title="Coming later">Next: Stage–storage →</button>
+            <button type="button" id="btnNext6">Next: Stage–storage →</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- ═══════════════ STEP 6 ═══════════════ -->
+      <div class="pond-panel" id="panelStep6" hidden>
+        <section class="card">
+          <h2 style="margin-bottom:4px;">Step 6 — Stage–storage relationship</h2>
+          <p class="step-intro">
+            From the grading areas (Step 5): elevation = LSD + stage;
+            cumulative storage
+            <code>S<sub>i</sub> = S<sub>i−1</sub> + (A<sub>i−1</sub>+A<sub>i</sub>)/2 · Δh</code>
+            (workbook trapezoidal slices). Used later for routing storage-indicator numbers.
+          </p>
+          <div class="pond-summary metrics" id="summary6">
+            <div><span class="k">Base elev.</span><span id="s6Base">—</span></div>
+            <div><span class="k">Stages</span><span id="s6Count">—</span></div>
+            <div><span class="k">Max stage</span><span id="s6MaxStage">—</span></div>
+            <div><span class="k">S at top</span><span id="s6Stop">—</span></div>
+          </div>
+        </section>
+
+        <section class="card" style="margin-top:16px;">
+          <div class="pond-section-head">
+            <h3>Stage–elevation–area–storage</h3>
+            <div class="actions">
+              <button type="button" class="btn-ghost" id="btnSyncGrade6">Sync from Step 5</button>
+              <button type="button" id="btnExample6">Load Aiza table</button>
+            </div>
+          </div>
+          <div class="tableWrap">
+            <table class="pond-table" id="tableStageStorage">
+              <thead>
+                <tr>
+                  <th>Stage (m)</th>
+                  <th>Elevation (m)</th>
+                  <th>Area (m²)</th>
+                  <th>Storage (m³)</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+          <p class="hint" id="msg6">Aiza check: stage 3 m → elev 34 m → S ≈ 31,359 m³.</p>
+        </section>
+
+        <section class="card" style="margin-top:16px;">
+          <div class="pond-section-head">
+            <h3>Stage–storage curve</h3>
+            <span class="hint" id="ssCaption">S vs stage</span>
+          </div>
+          <canvas id="stageStorageChart" height="120"></canvas>
+        </section>
+
+        <div class="wizard-nav">
+          <button type="button" class="btn-ghost" id="btnBack5">← Step 5</button>
+          <div class="actions">
+            <button type="button" class="btn-ghost" id="btnSave6">Save Step 6</button>
+            <button type="button" disabled title="Coming later">Next: Outlet →</button>
           </div>
         </div>
       </div>
