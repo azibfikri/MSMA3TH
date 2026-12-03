@@ -27,7 +27,7 @@
           <span class="tab-num">2</span>
           <span class="tab-label">Inflow</span>
         </button>
-        <button class="tab-btn" type="button" disabled title="Coming later">
+        <button class="tab-btn" type="button" id="tabStep3" data-step="3">
           <span class="tab-num">3</span>
           <span class="tab-label">Outflow</span>
         </button>
@@ -264,7 +264,135 @@
           <button type="button" class="btn-ghost" id="btnBack1">← Step 1</button>
           <div class="actions">
             <button type="button" class="btn-ghost" id="btnSave2">Save Step 2</button>
-            <button type="button" disabled title="Coming later">Next: Outflow →</button>
+            <button type="button" id="btnNext3">Next: Outflow →</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- ═══════════════ STEP 3 ═══════════════ -->
+      <div class="pond-panel" id="panelStep3" hidden>
+        <section class="card">
+          <h2 style="margin-bottom:4px;">Step 3 — Outflow limits &amp; pond area</h2>
+          <p class="step-intro">
+            <strong>3a</strong> Allowable pond outflow is capped below pre-development 20-yr peak
+            (<code>Q<sub>allow</sub> &lt; Q<sub>pre,20</sub></code>).
+            <strong>3b</strong> Size pond area vs catchment using the 100-yr post/pre peak ratio and MSMA Table 2.11 guidance (as in the Aiza workbook).
+          </p>
+          <div class="pond-summary metrics" id="summary3">
+            <div><span class="k">Q<sub>allow</sub> limit</span><span id="s3Qallow">—</span></div>
+            <div><span class="k">Q<sub>post</sub>/Q<sub>pre</sub> (100)</span><span id="s3Ratio">—</span></div>
+            <div><span class="k">Recommended pond %</span><span id="s3RecPct">—</span></div>
+            <div><span class="k">Actual pond %</span><span id="s3ActPct">—</span></div>
+          </div>
+        </section>
+
+        <section class="card" style="margin-top:16px;">
+          <h3>Step 3a — Pond outflow limits</h3>
+          <div class="tableWrap">
+            <table class="pond-table" id="tableOutflowLimits">
+              <thead>
+                <tr>
+                  <th>Item</th>
+                  <th>ARI</th>
+                  <th>Q (m³/s)</th>
+                  <th>Role</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>Pre-development</td>
+                  <td>20 yr</td>
+                  <td><span class="pond-out" id="s3Qpre20">—</span></td>
+                  <td>Outflow cap reference — Q<sub>allow</sub> must be &lt; this</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="row two" style="margin-top:12px;">
+            <div>
+              <label for="qAllow">Design pond outflow Q<sub>allow</sub> (m³/s)</label>
+              <input id="qAllow" type="text" inputmode="decimal" autocomplete="off" placeholder="enter &lt; Qpre 20" />
+            </div>
+            <div>
+              <label>Check</label>
+              <div class="pond-status" id="s3OutflowCheck">—</div>
+            </div>
+          </div>
+          <p class="hint" id="s3OutflowHint">Workbook rule: allowable design pond outflow &lt; Q<sub>pre</sub> 20-yr ARI.</p>
+        </section>
+
+        <section class="card" style="margin-top:16px;">
+          <h3>Step 3b — Pond area percentage</h3>
+          <p class="hint" style="margin-top:0;">Uses 100-yr peaks from Step 2 (PRE at t<sub>c</sub>, POST at t<sub>c</sub>).</p>
+          <div class="tableWrap">
+            <table class="pond-table">
+              <thead>
+                <tr>
+                  <th>Item</th>
+                  <th>Value</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>Pre-development 100-yr Q</td>
+                  <td><span class="pond-out" id="s3Qpre100">—</span> m³/s</td>
+                </tr>
+                <tr>
+                  <td>Post-development 100-yr Q (at t<sub>c</sub>)</td>
+                  <td><span class="pond-out" id="s3Qpost100">—</span> m³/s</td>
+                </tr>
+                <tr>
+                  <td>Ratio post/pre</td>
+                  <td><span class="pond-out" id="s3RatioDetail">—</span></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="row two" style="margin-top:14px;">
+            <div>
+              <label for="landUse">Land use / land cover</label>
+              <select id="landUse">
+                <option value="Low">Low</option>
+                <option value="Moderate">Moderate</option>
+                <option value="Moderate-High" selected>Moderate-High</option>
+                <option value="High">High</option>
+              </select>
+            </div>
+            <div>
+              <label>Table 2.11 guidance (workbook)</label>
+              <div class="pond-status" id="s3TableHint">—</div>
+            </div>
+          </div>
+
+          <div class="row three pond-area-grid" style="margin-top:12px;">
+            <div>
+              <label for="catchHa3">Catchment area (ha)</label>
+              <input id="catchHa3" type="text" inputmode="decimal" value="38.76" autocomplete="off" />
+            </div>
+            <div>
+              <label for="pondAreaM2">Pond area (m²)</label>
+              <input id="pondAreaM2" type="text" inputmode="decimal" value="9287" autocomplete="off" />
+            </div>
+            <div>
+              <label>Pond area %</label>
+              <div class="pond-status" id="s3PctDetail">—</div>
+            </div>
+          </div>
+
+          <div class="actions pond-toolbar" style="margin-top:12px;">
+            <button type="button" id="btnExample3">Load Aiza Step 3 defaults</button>
+            <button type="button" class="btn-ghost" id="btnSyncArea3">Sync A from Step 2</button>
+            <span id="msg3" class="hint"></span>
+          </div>
+          <p class="hint">% = pond m² ÷ (catchment ha × 10,000) × 100. Aiza sheet: 9287 m² on 38.76 ha → ~2.40% (marked ok).</p>
+        </section>
+
+        <div class="wizard-nav">
+          <button type="button" class="btn-ghost" id="btnBack2">← Step 2</button>
+          <div class="actions">
+            <button type="button" class="btn-ghost" id="btnSave3">Save Step 3</button>
+            <button type="button" disabled title="Coming later">Next: Volume →</button>
           </div>
         </div>
       </div>

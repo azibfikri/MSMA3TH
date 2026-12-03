@@ -779,3 +779,43 @@ tfoot th {
 #inflowChart {
   max-height: 320px;
 }
+
+.row.three {
+  grid-template-columns: 1fr;
+}
+
+@media (min-width: 800px) {
+  .row.three {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+
+.pond-status {
+  min-height: 42px;
+  display: flex;
+  align-items: center;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid #26344a;
+  background: #0e1520;
+  font-weight: 600;
+  font-size: .92rem;
+}
+
+.pond-status.is-ok {
+  color: var(--ok);
+  border-color: rgba(123, 228, 149, .35);
+  background: rgba(123, 228, 149, .08);
+}
+
+.pond-status.is-bad {
+  color: var(--danger);
+  border-color: rgba(255, 107, 107, .35);
+  background: rgba(255, 107, 107, .08);
+}
+
+.pond-status.is-warn {
+  color: var(--warn);
+  border-color: rgba(255, 209, 102, .3);
+  background: rgba(255, 209, 102, .07);
+}

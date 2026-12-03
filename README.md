@@ -10,7 +10,7 @@ Client-side calculators for **MSMA** (Malaysian Stormwater Management Manual) wo
 |------|------|--------|
 | **Hub** | `/` | Landing — choose a calculator |
 | **Rainfall / Time–Area** | `/rainfall/` | Live — IDF, pattern, losses, hydrograph |
-| **Pond Routing** | `/pond/` | Steps 1–2 live — \(t_c\) + inflow hydrograph |
+| **Pond Routing** | `/pond/` | Steps 1–3 live — \(t_c\), inflow, outflow / pond % |
 
 ## Pond Routing
 
@@ -26,6 +26,10 @@ Matches the Aiza pond-routing workbook:
 - Rational: \( Q = C \cdot i \cdot A / 360 \)
 - PRE peaks at \(d = t_c\); POST at \(1\)–\(5\,t_c\) (by ARI)
 - Triangular / trapezoidal modified-rational inflow plot (click a POST row)
+
+### Step 3 — Outflow limits & pond area
+- **3a** \(Q_{\mathrm{allow}} < Q_{\mathrm{pre},20}\)
+- **3b** 100-yr post/pre ratio + land use → Table 2.11-style pond area % guidance; actual % from pond m² / catchment
 
 Defaults: station `3116004`, Aiza IDF coeffs. Saves in `localStorage`.
 

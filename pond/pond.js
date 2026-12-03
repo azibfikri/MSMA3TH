@@ -2,6 +2,16 @@
 
 const STORAGE_KEY_1 = 'msma-pond-step1';
 const STORAGE_KEY_2 = 'msma-pond-step2';
+const STORAGE_KEY_3 = 'msma-pond-step3';
+
+/** Workbook Table 2.11-style guidance → recommended pond area % of catchment */
+const TABLE_211 = {
+  // ratio band keys matched by pickRatioBand()
+  Low: { lt2: [3, 5], mid: [4, 7], gt: [5, 8] },
+  Moderate: { lt2: [4, 6], mid: [5, 8], gt: [6, 10] },
+  'Moderate-High': { lt2: [5, 7], mid: [6, 9], gt: [7, 11] },
+  High: { lt2: [5, 7], mid: [6, 9], gt: [7, 12] }
+};
 
 const EXAMPLE_REACHES = {
   pre: [
@@ -84,21 +94,28 @@ function durationLabel(mult) {
 
 function goToStep(step) {
   currentStep = step;
-  document.getElementById('panelStep1').hidden = step !== 1;
-  document.getElementById('panelStep2').hidden = step !== 2;
-  document.getElementById('panelStep1').classList.toggle('active', step === 1);
-  document.getElementById('panelStep2').classList.toggle('active', step === 2);
-  document.getElementById('tabStep1').classList.toggle('active', step === 1);
-  document.getElementById('tabStep2').classList.toggle('active', step === 2);
-  document.getElementById('tabStep1').setAttribute('aria-current', step === 1 ? 'step' : 'false');
-  document.getElementById('tabStep2').setAttribute('aria-current', step === 2 ? 'step' : 'false');
+  for (const s of [1, 2, 3]) {
+    const panel = document.getElementById(`panelStep${s}`);
+    const tab = document.getElementById(`tabStep${s}`);
+    if (panel) {
+      panel.hidden = step !== s;
+      panel.classList.toggle('active', step === s);
+    }
+    if (tab) {
+      tab.classList.toggle('active', step === s);
+      tab.setAttribute('aria-current', step === s ? 'step' : 'false');
+    }
+  }
 
   const sub = document.getElementById('stepSub');
   if (step === 1) {
     sub.innerHTML = 'Step 1 — Pre &amp; post development time of concentration (t<sub>c</sub>)';
-  } else {
+  } else if (step === 2) {
     sub.innerHTML = 'Step 2 — Compute pond inflow hydrograph (IDF + Rational)';
     recalcStep2();
+  } else {
+    sub.innerHTML = 'Step 3 — Outflow limits &amp; pond area percentage';
+    recalcStep3();
   }
   history.replaceState(null, '', `#step${step}`);
 }
@@ -539,9 +556,9 @@ function recalcStep2() {
   return { inp, rows, tcState };
 }
 
-function saveStep2() {
+function saveStep2(announce = true) {
   const result = recalcStep2();
-  if (!result) return;
+  if (!result) return null;
   const payload = {
     savedAt: new Date().toISOString(),
     idf: {
@@ -563,7 +580,8 @@ function saveStep2() {
     governingPostTcMin: result.tcState.governingPostTcMin
   };
   localStorage.setItem(STORAGE_KEY_2, JSON.stringify(payload));
-  document.getElementById('msg2').textContent = 'Step 2 saved on this device.';
+  if (announce) document.getElementById('msg2').textContent = 'Step 2 saved on this device.';
+  return payload;
 }
 
 function loadExample2() {
@@ -588,6 +606,162 @@ function loadSavedStep2() {
   }
 }
 
+/* ── Step 3 ───────────────────────────────────────────────── */
+
+function pickRatioBand(ratio) {
+  if (!(ratio > 0)) return null;
+  if (ratio < 2) return 'lt2';
+  if (ratio <= 3.5) return 'mid';
+  return 'gt';
+}
+
+function table211Range(landUse, ratio) {
+  const band = pickRatioBand(ratio);
+  const row = TABLE_211[landUse] || TABLE_211['Moderate-High'];
+  if (!band || !row) return null;
+  return row[band];
+}
+
+function getStep2Peaks() {
+  // Prefer live recalc so edits in Step 2 flow through
+  saveStep1(false);
+  const tcState = getTcState();
+  const inp = readIdfInputs();
+  if (!Number.isFinite(tcState.governingPreTcMin) || !Number.isFinite(tcState.governingPostTcMin)) {
+    return null;
+  }
+  const rows = buildDischargeRows(tcState, inp);
+  const qPre20 = rows.pre.find((r) => r.ari === 20)?.Q;
+  const qPre100 = rows.pre.find((r) => r.ari === 100)?.Q;
+  const qPost100 = rows.post.find((r) => r.ari === 100 && r.mult === 1)?.Q;
+  return { qPre20, qPre100, qPost100, areaHa: inp.areaHa, rows, tcState };
+}
+
+function setStatusEl(el, text, kind) {
+  el.textContent = text;
+  el.classList.remove('is-ok', 'is-bad', 'is-warn');
+  if (kind) el.classList.add(kind);
+}
+
+function recalcStep3() {
+  const peaks = getStep2Peaks();
+  const msg = document.getElementById('msg3');
+  if (!peaks || !Number.isFinite(peaks.qPre20) || !Number.isFinite(peaks.qPre100) || !Number.isFinite(peaks.qPost100)) {
+    msg.textContent = 'Complete Steps 1–2 first (need PRE/POST peaks).';
+    return null;
+  }
+
+  const ratio = peaks.qPost100 / peaks.qPre100;
+  const landUse = document.getElementById('landUse').value;
+  const rec = table211Range(landUse, ratio);
+  const catchHa = num(document.getElementById('catchHa3'));
+  const pondM2 = num(document.getElementById('pondAreaM2'));
+  const pct = (catchHa > 0 && pondM2 >= 0) ? (pondM2 / catchHa / 10000) * 100 : NaN;
+
+  document.getElementById('s3Qpre20').textContent = fmt(peaks.qPre20);
+  document.getElementById('s3Qallow').textContent = Number.isFinite(peaks.qPre20)
+    ? `< ${fmt(peaks.qPre20)} m³/s`
+    : '—';
+  document.getElementById('s3Qpre100').textContent = fmt(peaks.qPre100);
+  document.getElementById('s3Qpost100').textContent = fmt(peaks.qPost100);
+  document.getElementById('s3Ratio').textContent = fmt(ratio, 3);
+  document.getElementById('s3RatioDetail').textContent = fmt(ratio, 4);
+
+  const recText = rec ? `${rec[0]} to ${rec[1]} %` : '—';
+  document.getElementById('s3RecPct').textContent = recText;
+  document.getElementById('s3TableHint').textContent =
+    rec ? `Proposed pond area ratio ${recText} (ratio band ${pickRatioBand(ratio)})` : '—';
+
+  document.getElementById('s3ActPct').textContent = Number.isFinite(pct) ? `${fmt(pct, 2)} %` : '—';
+
+  const qAllow = num(document.getElementById('qAllow'));
+  const checkEl = document.getElementById('s3OutflowCheck');
+  if (!Number.isFinite(qAllow)) {
+    setStatusEl(checkEl, 'Enter Qallow', 'is-warn');
+  } else if (qAllow < peaks.qPre20) {
+    setStatusEl(checkEl, `OK — ${fmt(qAllow)} < ${fmt(peaks.qPre20)}`, 'is-ok');
+  } else {
+    setStatusEl(checkEl, `Fail — must be < ${fmt(peaks.qPre20)}`, 'is-bad');
+  }
+
+  const pctEl = document.getElementById('s3PctDetail');
+  if (!Number.isFinite(pct)) {
+    setStatusEl(pctEl, '—', null);
+  } else if (rec && pct >= rec[0] && pct <= rec[1]) {
+    setStatusEl(pctEl, `${fmt(pct, 2)} % · within guidance`, 'is-ok');
+  } else if (rec) {
+    setStatusEl(pctEl, `${fmt(pct, 2)} % · outside ${recText} (workbook still allowed)`, 'is-warn');
+  } else {
+    setStatusEl(pctEl, `${fmt(pct, 2)} %`, null);
+  }
+
+  msg.textContent = '';
+  return {
+    peaks,
+    ratio,
+    landUse,
+    recommendedPct: rec,
+    catchHa,
+    pondM2,
+    pondPct: pct,
+    qAllow: Number.isFinite(qAllow) ? qAllow : null
+  };
+}
+
+function saveStep3() {
+  const result = recalcStep3();
+  if (!result) return;
+  const payload = {
+    savedAt: new Date().toISOString(),
+    landUse: document.getElementById('landUse').value,
+    catchHa: document.getElementById('catchHa3').value.trim(),
+    pondAreaM2: document.getElementById('pondAreaM2').value.trim(),
+    qAllow: document.getElementById('qAllow').value.trim(),
+    qPre20: result.peaks.qPre20,
+    qPre100: result.peaks.qPre100,
+    qPost100: result.peaks.qPost100,
+    ratio: result.ratio,
+    recommendedPct: result.recommendedPct,
+    pondPct: result.pondPct
+  };
+  localStorage.setItem(STORAGE_KEY_3, JSON.stringify(payload));
+  document.getElementById('msg3').textContent = 'Step 3 saved on this device.';
+}
+
+function loadExample3() {
+  document.getElementById('landUse').value = 'Moderate-High';
+  document.getElementById('catchHa3').value = '38.76';
+  document.getElementById('pondAreaM2').value = '9287';
+  // Workbook leaves Qallow as a rule; prefill just under Qpre20 after recalc
+  const peaks = getStep2Peaks();
+  if (peaks && Number.isFinite(peaks.qPre20)) {
+    document.getElementById('qAllow').value = (peaks.qPre20 * 0.99).toFixed(3);
+  }
+  recalcStep3();
+  document.getElementById('msg3').textContent = 'Loaded Aiza Step 3 defaults (Moderate-High, 9287 m²).';
+}
+
+function syncAreaFromStep2() {
+  const peaks = getStep2Peaks();
+  if (peaks && Number.isFinite(peaks.areaHa)) {
+    document.getElementById('catchHa3').value = String(peaks.areaHa);
+    document.getElementById('msg3').textContent = `Synced catchment A = ${peaks.areaHa} ha from Step 2.`;
+  }
+  recalcStep3();
+}
+
+function loadSavedStep3() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY_3);
+    if (!raw) return;
+    const data = JSON.parse(raw);
+    if (data.landUse) document.getElementById('landUse').value = data.landUse;
+    if (data.catchHa != null) document.getElementById('catchHa3').value = String(data.catchHa);
+    if (data.pondAreaM2 != null) document.getElementById('pondAreaM2').value = String(data.pondAreaM2);
+    if (data.qAllow != null) document.getElementById('qAllow').value = String(data.qAllow);
+  } catch (_) { /* ignore */ }
+}
+
 /* ── wire up ──────────────────────────────────────────────── */
 
 document.getElementById('tabStep1').addEventListener('click', () => goToStep(1));
@@ -595,11 +769,22 @@ document.getElementById('tabStep2').addEventListener('click', () => {
   saveStep1(false);
   goToStep(2);
 });
+document.getElementById('tabStep3').addEventListener('click', () => {
+  saveStep1(false);
+  saveStep2(false);
+  goToStep(3);
+});
 document.getElementById('btnNext2').addEventListener('click', () => {
   saveStep1(false);
   goToStep(2);
 });
+document.getElementById('btnNext3').addEventListener('click', () => {
+  saveStep2(false);
+  goToStep(3);
+});
 document.getElementById('btnBack1').addEventListener('click', () => goToStep(1));
+document.getElementById('btnBack2').addEventListener('click', () => goToStep(2));
+document.getElementById('btnSave2').addEventListener('click', () => saveStep2(true));
 
 document.getElementById('btnExample').addEventListener('click', () => loadExample1(true));
 document.getElementById('btnClear').addEventListener('click', clearRows);
@@ -614,18 +799,32 @@ document.getElementById('addPost').addEventListener('click', () => {
 });
 
 document.getElementById('btnExample2').addEventListener('click', loadExample2);
-document.getElementById('btnSave2').addEventListener('click', saveStep2);
+document.getElementById('btnExample3').addEventListener('click', loadExample3);
+document.getElementById('btnSyncArea3').addEventListener('click', syncAreaFromStep2);
+document.getElementById('btnSave3').addEventListener('click', saveStep3);
 
 ['stationId', 'idfK', 'idfTheta', 'idfN', 'idfX', 'areaHa', 'cPreLo', 'cPreHi', 'cPostLo', 'cPostHi']
   .forEach((id) => {
     document.getElementById(id).addEventListener('input', () => {
       if (currentStep === 2) recalcStep2();
+      if (currentStep === 3) recalcStep3();
     });
   });
 
+['landUse', 'catchHa3', 'pondAreaM2', 'qAllow'].forEach((id) => {
+  document.getElementById(id).addEventListener('input', () => {
+    if (currentStep === 3) recalcStep3();
+  });
+  document.getElementById(id).addEventListener('change', () => {
+    if (currentStep === 3) recalcStep3();
+  });
+});
+
 loadSavedStep1();
 loadSavedStep2();
+loadSavedStep3();
 
 const hash = location.hash.replace('#', '');
 if (hash === 'step2') goToStep(2);
+else if (hash === 'step3') goToStep(3);
 else goToStep(1);
